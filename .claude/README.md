@@ -20,11 +20,11 @@ och [0010](../docs/beslut/0010-skills-och-agenter.md). Ett prov
 
 ## Agenter
 
-| Agent                  | När                                              | Modell     | Källa                      |
-| ---------------------- | ------------------------------------------------ | ---------- | -------------------------- |
-| `veckansmat-granskare` | Före varje PR: diffen mot reglerna, ändrar inget | sessionens | Egen, efter claude-android |
-| `veckansmat-ci-doktor` | Rött CI: läser loggarna, föreslår en fix         | Sonnet     | Egen, efter claude-android |
-| `svelte-file-editor`   | Skriva och kontrollera `.svelte`-filer           | sessionens | Svelte, oförändrad         |
+| Agent                  | När                                              | Modell                                                          | Källa                      |
+| ---------------------- | ------------------------------------------------ | --------------------------------------------------------------- | -------------------------- |
+| `veckansmat-granskare` | Före varje PR: diffen mot reglerna, ändrar inget | sessionens                                                      | Egen, efter claude-android |
+| `veckansmat-ci-doktor` | Rött CI: läser loggarna, föreslår en fix         | Sonnet                                                          | Egen, efter claude-android |
+| `svelte-file-editor`   | Skriva och kontrollera `.svelte`-filer           | Opus 5.5 (standard för agenter utan `model`, claude-android#65) | Svelte, oförändrad         |
 
 Oförändrade kopior har `SOURCE.md` och `LICENSE.txt` i sin katalog och formateras inte av
 Prettier (`.prettierignore`), så att de kan bytas mot en ny version rakt av.
