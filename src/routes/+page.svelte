@@ -85,9 +85,6 @@
 	let swapped = $state<{ key: string; weekStart: string; before: RowInput; text: string } | null>(
 		null
 	);
-	let hasSuggestion = $derived(week.rows.some((r) => r.reason !== null));
-	// Days written by hand, which a new suggestion keeps unless the whole week is asked for.
-	let byHand = $derived(dayList(week.rows.filter((r) => r.reason === null)));
 	// The question before a week that has a menu is suggested again.
 	let asking = $state(false);
 	// Votes just tapped, per dish, before the server has answered.
@@ -100,9 +97,47 @@
 	});
 	let today = $derived(phoneToday ?? data.today);
 
-	const keyOf = (weekday: number, meal: Meal) => `${week.weekStart}-${meal}-${weekday}`;
+	type Slot = { weekday: number; meal: Meal };
+	// A day's dinner or lunch, as the lines name it for a dish dragged there.
+	const slotOf = (weekday: number, meal: Meal) => `${meal}-${weekday}`;
+	const parseSlot = (slot: string): Slot => {
+		const [meal, weekday] = slot.split('-');
+		return { meal: meal as Meal, weekday: Number(weekday) };
+	};
+	const keyOf = (weekday: number, meal: Meal) => `${week.weekStart}-${slotOf(weekday, meal)}`;
+
+	// Dishes just moved and days just checked off, shown before the server has answered (#212).
+	let pendingMoves = $state<{ weekStart: string; from: Slot; to: Slot }[]>([]);
+	let pendingDone = $state<Record<string, boolean>>({});
+	const same = (a: Slot, b: Slot) => a.weekday === b.weekday && a.meal === b.meal;
+	let rows = $derived(
+		week.rows.map((row) => {
+			let { weekday, meal } = row;
+			for (const m of pendingMoves) {
+				if (m.weekStart !== week.weekStart) continue;
+				if (same({ weekday, meal }, m.from)) ({ weekday, meal } = m.to);
+				else if (same({ weekday, meal }, m.to)) ({ weekday, meal } = m.from);
+			}
+			const done = pendingDone[keyOf(weekday, meal)] ?? row.done;
+			return { ...row, weekday, meal, done };
+		})
+	);
+	// The line a dish being dragged is over.
+	let dropTarget = $state<string | null>(null);
+	// The latest move, which the snackbar can undo.
+	let moved = $state<{
+		weekStart: string;
+		from: Slot;
+		to: Slot;
+		text: string;
+		other: string;
+	} | null>(null);
+
 	const stored = (weekday: number, meal: Meal) =>
-		week.rows.find((r) => r.weekday === weekday && r.meal === meal);
+		rows.find((r) => r.weekday === weekday && r.meal === meal);
+	let hasSuggestion = $derived(rows.some((r) => r.reason !== null));
+	// Days written by hand, which a new suggestion keeps unless the whole week is asked for.
+	let byHand = $derived(dayList(rows.filter((r) => r.reason === null)));
 	const textOf = (weekday: number, meal: Meal) =>
 		pending[keyOf(weekday, meal)] ?? stored(weekday, meal)?.text ?? '';
 
@@ -123,7 +158,7 @@
 	// Only dinners as shown, so a day being written anew has let its offer go, and only offers
 	// that still hold, as the sheet lists what holds today.
 	let usedOffers = $derived(
-		week.rows.flatMap((r) =>
+		rows.flatMap((r) =>
 			r.offer &&
 			r.meal === 'dinner' &&
 			r.text === textOf(r.weekday, 'dinner') &&
@@ -287,6 +322,54 @@
 		});
 	}
 
+	// One check at a time per day, so the last tap is the one saved.
+	async function toggleDone(weekday: number, meal: Meal) {
+		const key = keyOf(weekday, meal);
+		const done = !stored(weekday, meal)?.done;
+		pendingDone[key] = done;
+		await post('done', { weekStart: week.weekStart, weekday, meal, done: String(done) });
+		if (pendingDone[key] === done) delete pendingDone[key];
+	}
+
+	// Moves are sent one at a time, so each answer has the ones before it.
+	let sendingMove: Promise<unknown> = Promise.resolve();
+
+	/** Moves a day's dish to another day, swapping with what is there (#212). */
+	function move(from: Slot, to: Slot, undo = false) {
+		const weekStart = week.weekStart;
+		const text = textOf(from.weekday, from.meal);
+		const other = textOf(to.weekday, to.meal);
+		const change = { weekStart, from, to };
+		// The state's own copy, which is what the list holds.
+		const shown = pendingMoves[pendingMoves.push(change) - 1];
+		if (swapped?.weekStart === weekStart) swapped = null;
+		moved = undo ? null : { ...change, text, other };
+		sendingMove = sendingMove.then(async () => {
+			await post('move', {
+				weekStart,
+				weekday: from.weekday,
+				meal: from.meal,
+				toweekday: to.weekday,
+				tomeal: to.meal
+			});
+			pendingMoves = pendingMoves.filter((m) => m !== shown);
+		});
+	}
+
+	const dayName = ({ weekday, meal }: Slot) =>
+		`${meal === 'lunch' ? 'lunch ' : ''}${WEEKDAY_NAMES[weekday - 1]}`;
+
+	// What the snackbar says: the two dishes swapped, or the one moved to an empty day.
+	const movedText = ({ text, other, to }: NonNullable<typeof moved>) =>
+		other ? `${text} och ${other} bytte plats` : `${text} flyttades till ${dayName(to)}`;
+
+	function undoMove(undo: boolean) {
+		if (!moved) return;
+		const { from, to, weekStart } = moved;
+		moved = null;
+		if (undo && weekStart === week.weekStart) move(to, from, true);
+	}
+
 	// A dish on the week has a pot that opens it in Laga for that day (#137, #174).
 	const cookable = (row?: { recipeId: number | null; text: string } | null) =>
 		row?.recipeId != null && isDish(row.text) ? row.recipeId : null;
@@ -330,7 +413,8 @@
 			lunch={meal === 'lunch'}
 			{text}
 			meta={saved ? metaText(saved) : ''}
-			swapped={swapped?.key === keyOf(weekday, meal)}
+			swapped={swapped?.key === keyOf(weekday, meal) ||
+				(moved?.weekStart === week.weekStart && same(moved.to, { weekday, meal }))}
 			swappable={!!saved?.reason}
 			swapping={swapping === keyOf(weekday, meal)}
 			{busy}
@@ -341,6 +425,12 @@
 			offer={saved?.offer}
 			onoffer={() => (showingOffers = true)}
 			cookHref={cookId === null ? undefined : cookHref(cookId, weekday)}
+			slot={slotOf(weekday, meal)}
+			done={!!saved?.done}
+			ondone={saved && !busy ? () => toggleDone(weekday, meal) : undefined}
+			dropping={dropTarget === slotOf(weekday, meal)}
+			onover={(over) => (dropTarget = over)}
+			ondrop={(to) => move({ weekday, meal }, parseSlot(to))}
 		/>
 	{/if}
 {/snippet}
@@ -491,6 +581,12 @@
 		</button>
 	</form>
 </dialog>
+
+{#key moved}
+	{#if moved}
+		<Snackbar text={movedText(moved)} action="Ångra" onclose={undoMove} />
+	{/if}
+{/key}
 
 {#key swapped}
 	{#if swapped}

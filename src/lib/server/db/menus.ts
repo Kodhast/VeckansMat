@@ -2,6 +2,7 @@ import { cleanText, nameKey } from '../../names';
 import type { ChosenOffer } from '../../offers';
 import { isDish, LUNCHBOX_TAG, type Vote } from '../../recipes';
 import { addWeeks } from '../../weeks';
+import type { Slot } from '../claude/menu-prompt';
 import { upsertRecipeStatement, type RecipeSummary } from './recipes';
 
 export type Meal = 'dinner' | 'lunch';
@@ -81,6 +82,8 @@ export interface WeekRow {
 	isNew: boolean;
 	/** What the household thinks of the dish, or null when nobody has voted. */
 	vote: Vote | null;
+	/** Checked off as cooked and eaten (#212). */
+	done: boolean;
 }
 
 export interface Week {
@@ -99,8 +102,12 @@ const LATEST_EATERS_BEFORE = `SELECT m.id FROM menu m
 	WHERE m.week_start < ? AND EXISTS (SELECT 1 FROM menu_person p WHERE p.menu_id = m.id)
 	ORDER BY m.week_start DESC LIMIT 1`;
 
-type WeekRowRow = Omit<WeekRow, 'lunchbox' | 'offer' | 'alternatives' | 'passedOn' | 'isNew'> & {
+type WeekRowRow = Omit<
+	WeekRow,
+	'lunchbox' | 'offer' | 'alternatives' | 'passedOn' | 'isNew' | 'done'
+> & {
 	lunchbox: number;
+	done: number;
 	offer: string | null;
 	isNew: number;
 	alternatives: string | null;
@@ -115,7 +122,7 @@ export async function getWeek(db: D1Database, weekStart: string): Promise<Week> 
 			.prepare(
 				`SELECT i.weekday, i.meal, i.text, i.recipe_id AS recipeId,
 				 EXISTS (SELECT 1 FROM recipe_tag t WHERE t.recipe_id = i.recipe_id AND t.tag = ?) AS lunchbox,
-				 i.reason, i.offer, i.alternatives, i.passed_on AS passedOn, r.vote,
+				 i.reason, i.offer, i.alternatives, i.passed_on AS passedOn, r.vote, i.done,
 				 r.id IS NOT NULL AND NOT EXISTS (
 				   SELECT 1 FROM menu_item e JOIN menu em ON em.id = e.menu_id
 				   WHERE e.recipe_id = r.id AND (em.week_start IS NULL OR em.week_start < m.week_start)
@@ -144,6 +151,7 @@ export async function getWeek(db: D1Database, weekStart: string): Promise<Week> 
 			...row,
 			lunchbox: Boolean(row.lunchbox),
 			isNew: Boolean(row.isNew),
+			done: Boolean(row.done),
 			offer: row.offer ? JSON.parse(row.offer) : null,
 			alternatives: row.alternatives ? JSON.parse(row.alternatives) : [],
 			passedOn: row.passedOn ? JSON.parse(row.passedOn) : []
@@ -271,7 +279,9 @@ function rowStatements(db: D1Database, menuId: number, row: RowInput): D1Prepare
 				   -- A dish already in the collection is written as it is named there.
 				   text = coalesce((SELECT name FROM recipe WHERE name_key = ?4), ?5),
 				   recipe_id = (SELECT id FROM recipe WHERE name_key = ?4),
-				   reason = ?6, alternatives = ?7, passed_on = ?8, offer = ?9
+				   reason = ?6, alternatives = ?7, passed_on = ?8, offer = ?9,
+				   -- A day written anew is no longer eaten; the same dish written again still is.
+				   done = done AND text = coalesce((SELECT name FROM recipe WHERE name_key = ?4), ?5)
 				 WHERE menu_id = ?1 AND weekday = ?2 AND meal = ?3
 				   -- Claude's line, which has a reason, replaces one written by hand only when asked to
 				   -- and it is unchanged, never one written meanwhile.
@@ -289,6 +299,48 @@ function rowStatements(db: D1Database, menuId: number, row: RowInput): D1Prepare
 			)
 			.bind(...args)
 	];
+}
+
+const WEEK_ID = '(SELECT id FROM menu WHERE week_start = ?1)';
+
+/** Checks a day's dish off as cooked and eaten, or takes the check back (#212). */
+export async function setRowDone(
+	db: D1Database,
+	weekStart: string,
+	slot: Slot,
+	done: boolean
+): Promise<void> {
+	await db
+		.prepare(
+			`UPDATE menu_item SET done = ?4 WHERE menu_id = ${WEEK_ID} AND weekday = ?2 AND meal = ?3`
+		)
+		.bind(weekStart, slot.weekday, slot.meal, done ? 1 : 0)
+		.run();
+}
+
+/**
+ * Moves a day's dish to another day of the week, with all it has: why Claude chose it, what to
+ * swap to, its offer and its check (#212). A dish already on that day moves the other way, so the
+ * two swap places. Lines from an old note, which have no day, are left as they are.
+ */
+export async function moveRow(
+	db: D1Database,
+	weekStart: string,
+	from: Slot,
+	to: Slot
+): Promise<void> {
+	if (from.weekday === to.weekday && from.meal === to.meal) return;
+	// Both columns are set from the line's values before the statement, so the two lines swap.
+	const isFrom = 'weekday = ?2 AND meal = ?3';
+	await db
+		.prepare(
+			`UPDATE menu_item SET
+			   weekday = CASE WHEN ${isFrom} THEN ?4 ELSE ?2 END,
+			   meal = CASE WHEN ${isFrom} THEN ?5 ELSE ?3 END
+			 WHERE menu_id = ${WEEK_ID} AND (${isFrom} OR (weekday = ?4 AND meal = ?5))`
+		)
+		.bind(weekStart, from.weekday, from.meal, to.weekday, to.meal)
+		.run();
 }
 
 /** Keeps what the household wished for the week, or nothing when it is blank. */

@@ -4,6 +4,8 @@ import { getSettings, listPeople } from '#lib/server/db/household.ts';
 import { askFor } from '#lib/server/claude/claude.ts';
 import {
 	getWeek,
+	moveRow,
+	setRowDone,
 	setWeekEaters,
 	setWeekRow,
 	type Choice,
@@ -48,10 +50,10 @@ const eatersOf = (form: FormData) =>
 		.map(Number)
 		.filter((id) => Number.isInteger(id));
 
-/** The day and meal a form is about. */
-function slotOf(form: FormData): { weekday: number; meal: Meal } {
-	const weekday = Number(form.get('weekday'));
-	const meal = form.get('meal');
+/** The day and meal a form is about, from its fields `weekday` and `meal` after `prefix`. */
+function slotOf(form: FormData, prefix = ''): { weekday: number; meal: Meal } {
+	const weekday = Number(form.get(`${prefix}weekday`));
+	const meal = form.get(`${prefix}meal`);
 	if (!(Number.isInteger(weekday) && weekday >= 1 && weekday <= 7)) error(400, 'Okänd dag');
 	if (meal !== 'dinner' && meal !== 'lunch') error(400, 'Okänd måltid');
 	return { weekday, meal };
@@ -106,6 +108,20 @@ export const actions: Actions = {
 		const text = textOf(form, 'text', DISH_MAX);
 		const weekStart = weekOf(form);
 		await setWeekRow(env.DB, weekStart, { ...slotOf(form), text }, eatersOf(form));
+		return changed(weekStart);
+	},
+	// Checks a day off as eaten, or takes the check back (#212).
+	done: async ({ request }) => {
+		const form = await request.formData();
+		const weekStart = weekOf(form);
+		await setRowDone(env.DB, weekStart, slotOf(form), form.get('done') === 'true');
+		return changed(weekStart);
+	},
+	// Moves a day's dish to another day, swapping with what is there (#212).
+	move: async ({ request }) => {
+		const form = await request.formData();
+		const weekStart = weekOf(form);
+		await moveRow(env.DB, weekStart, slotOf(form), slotOf(form, 'to'));
 		return changed(weekStart);
 	},
 	vote: async ({ request }) => {

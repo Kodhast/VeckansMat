@@ -1,6 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test';
 import { assertSinglePrimaryAction } from '@kodhast/web-ui/prov.js';
-import { countLoads, open, reload, saved, writeDay } from '../../test/e2e';
+import { countLoads, holdAndDrag, open, reload, saved, writeDay } from '../../test/e2e';
 import { mondayOf, shownWeek, swedishToday } from '../lib/weeks';
 
 // D-3: högst en primär handling (fylld knapp eller huvudknappen) synlig när varje prov är klart.
@@ -382,6 +382,94 @@ test('a new dish is voted on with one button, and Aldrig mer is never suggested'
 	await page.locator('dialog.kh-dialog').getByRole('button', { name: 'Hela veckan' }).click();
 	await expect(page.getByRole('button', { name: 'Middag måndag: Pytt i panna' })).toBeVisible();
 	await expect(page.getByRole('button', { name: /Shakshuka/ })).toHaveCount(0);
+});
+
+test('a dish is checked off as eaten, and the check taken back (#212)', async ({ page }) => {
+	await open(page, '/');
+	await writeDay(page, 'måndag', 'Fiskgratäng');
+	await page.keyboard.press('Escape');
+	await saved(page);
+	await reload(page);
+
+	// An empty day has nothing to check off.
+	await page.getByRole('button', { name: /^Middag tisdag/ }).click();
+	await page.getByRole('button', { name: 'Töm raden' }).click();
+	await expect(page.getByRole('button', { name: 'Middag tisdag: tom' })).toBeVisible();
+	await expect(page.getByRole('button', { name: /\(middag tisdag\)/ })).toHaveCount(0);
+	const loads = countLoads(page);
+	const ring = page.getByRole('button', { name: 'Bocka av Fiskgratäng (middag måndag)' });
+	await ring.click();
+	await expect(ring).toHaveAttribute('aria-pressed', 'true');
+	// Eaten, the dish has no pot left to cook it with.
+	await expect(page.getByRole('link', { name: 'Laga Fiskgratäng' })).toHaveCount(0);
+	await saved(page);
+	expect(loads()).toBe(0);
+	await reload(page);
+	await expect(ring).toHaveAttribute('aria-pressed', 'true');
+
+	// Written anew, the day is no longer eaten.
+	await writeDay(page, 'måndag', 'Rester');
+	await page.keyboard.press('Escape');
+	const again = page.getByRole('button', { name: 'Bocka av Rester (middag måndag)' });
+	await expect(again).toHaveAttribute('aria-pressed', 'false');
+	await again.click();
+	await expect(again).toHaveAttribute('aria-pressed', 'true');
+	await again.click();
+	await expect(again).toHaveAttribute('aria-pressed', 'false');
+
+	await page.getByRole('button', { name: 'Middag måndag: Rester' }).click();
+	await page.getByRole('button', { name: 'Töm raden' }).click();
+	await expect(page.getByRole('button', { name: 'Middag måndag: tom' })).toBeVisible();
+});
+
+test('a dish held still is dragged to another day, and Ångra puts it back (#212)', async ({
+	page
+}) => {
+	await open(page, '/');
+	await writeDay(page, 'onsdag', 'Fiskgratäng');
+	await page.keyboard.press('Escape');
+	await writeDay(page, 'fredag', 'Rester');
+	await page.keyboard.press('Escape');
+	// An empty day, whatever the tests before left on the week.
+	await page.getByRole('button', { name: /^Middag torsdag/ }).click();
+	await page.getByRole('button', { name: 'Töm raden' }).click();
+	await saved(page);
+	await reload(page);
+	const loads = countLoads(page);
+	const day = (name: string) => page.getByRole('button', { name: new RegExp(`^Middag ${name}:`) });
+
+	// Onto a day with a dish, the two swap places, without the day opening for writing.
+	await holdAndDrag(page, day('onsdag'), day('fredag'));
+	await expect(day('onsdag')).toHaveAccessibleName('Middag onsdag: Rester');
+	await expect(day('fredag')).toHaveAccessibleName('Middag fredag: Fiskgratäng');
+	await expect(page.getByRole('textbox', { name: /^Middag/ })).toHaveCount(0);
+	await expect(page.getByText('Fiskgratäng och Rester bytte plats')).toBeVisible();
+
+	// Onto an empty day, the dish moves there, and Ångra moves it back.
+	await holdAndDrag(page, day('fredag'), day('torsdag'));
+	await expect(day('torsdag')).toHaveAccessibleName('Middag torsdag: Fiskgratäng');
+	await expect(day('fredag')).toHaveAccessibleName('Middag fredag: tom');
+	// Nothing loads again while dishes are moved (0016). Tapping Ångra below can preload the pot
+	// link under the snackbar in the emulated phone, which a finger does not.
+	await saved(page);
+	expect(loads()).toBe(0);
+	await page.getByRole('button', { name: 'Ångra' }).click();
+	await expect(day('fredag')).toHaveAccessibleName('Middag fredag: Fiskgratäng');
+	await expect(day('torsdag')).toHaveAccessibleName('Middag torsdag: tom');
+
+	// Dragged sideways, the dish does not swipe to the next view.
+	await holdAndDrag(page, day('fredag'), { dx: -120, dy: 0 });
+	await expect(page).toHaveURL(/\/(\?vecka=[\d-]+)?$/);
+
+	await reload(page);
+	await expect(day('onsdag')).toHaveAccessibleName('Middag onsdag: Rester');
+	await expect(day('fredag')).toHaveAccessibleName('Middag fredag: Fiskgratäng');
+
+	for (const name of ['onsdag', 'fredag']) {
+		await day(name).click();
+		await page.getByRole('button', { name: 'Töm raden' }).click();
+		await expect(day(name)).toHaveAccessibleName(`Middag ${name}: tom`);
+	}
 });
 
 test('the pot on a dish opens it for cooking that day, and a tap still writes', async ({

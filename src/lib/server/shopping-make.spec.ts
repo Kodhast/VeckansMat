@@ -5,7 +5,7 @@ import { dinner, giveIngredients, WEEK } from '../../../test/fixtures';
 import { ClaudeLimitError, type Ask } from './claude/claude';
 import { SHOPPING_PROMPT, SHOPPING_SCHEMA, shoppingContent } from './claude/shopping-prompt';
 import { createPerson, saveSettings } from './db/household';
-import { setWeekEaters, setWeekRow } from './db/menus';
+import { moveRow, setWeekEaters, setWeekRow } from './db/menus';
 import { findRecipeByName, getRecipe, guessIngredientsStatements } from './db/recipes';
 import { getShoppingBasis, getShoppingList, type ShoppingItem, type WeekDish } from './db/shopping';
 import {
@@ -74,6 +74,17 @@ describe('the plan for the week shopping', () => {
 		expect(listChanged('förut', 'nu', made)).toBe(true);
 		// Only what was written by hand is left, so there is nothing to update.
 		expect(listChanged('förut', 'nu', byHand)).toBe(false);
+	});
+
+	it('takes a dish moved to another day as no change to the list (#212)', async () => {
+		await planWeek();
+		await setWeekRow(db, WEEK, dinner(3, 'Tacos'), []);
+		const made = [{ origin: 'claude' }] as ShoppingItem[];
+		const before = (await shoppingPlan(db, WEEK)).basis;
+		await moveRow(db, WEEK, { weekday: 3, meal: 'dinner' }, { weekday: 1, meal: 'dinner' });
+		const after = (await shoppingPlan(db, WEEK)).basis;
+		expect(after).not.toBe(before);
+		expect(listChanged(before, after, made)).toBe(false);
 	});
 
 	it('takes two eaters when nobody is chosen, and changes basis when the week does', async () => {

@@ -185,10 +185,13 @@ export function shownWeek(
 
 /**
  * Whether the household may vote on a day's line: a dish never on a week before, on a day that
- * has passed in Sweden.
+ * has passed in Sweden or checked off as eaten (#212).
  */
 export const canVote = (
-	row: { weekday: number; recipeId: number | null; isNew: boolean },
+	row: { weekday: number; recipeId: number | null; isNew: boolean; done?: boolean },
 	weekStart: string,
 	today: string
-) => row.recipeId !== null && row.isNew && iso(addDays(weekStart, row.weekday - 1)) < today;
+) =>
+	row.recipeId !== null &&
+	row.isNew &&
+	(!!row.done || iso(addDays(weekStart, row.weekday - 1)) < today);

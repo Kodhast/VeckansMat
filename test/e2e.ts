@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 // Links point at the made-up recipe site in test/e2e-recipe-site.mjs, which also stands in for
 // Claude's API.
@@ -60,6 +60,41 @@ export async function swipeAt(page: Page, x: number, y: number, dx: number, dy =
 	for (let step = 1; step <= 10; step++) {
 		if (pause) await page.waitForTimeout(pause);
 		await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(step) });
+	}
+	await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+	await touch.detach();
+}
+
+/**
+ * Holds a finger still on `from` until the dish lifts (drag.ts), then drags it by dx, dy, or to
+ * the middle of `to`, and lets go.
+ */
+export async function holdAndDrag(
+	page: Page,
+	from: Locator,
+	to: Locator | { dx: number; dy: number }
+) {
+	await from.evaluate((line) => line.scrollIntoView({ block: 'center', behavior: 'instant' }));
+	const start = await from.boundingBox();
+	if (!start) throw new Error('Nothing to hold');
+	const x = start.x + 24;
+	const y = start.y + start.height / 2;
+	let end = { x, y };
+	if ('dx' in to) end = { x: x + to.dx, y: y + to.dy };
+	else {
+		const box = await to.boundingBox();
+		if (!box) throw new Error('Nowhere to drag to');
+		end = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+	}
+	const touch = await page.context().newCDPSession(page);
+	const at = (step: number) => [
+		{ x: x + ((end.x - x) * step) / 10, y: y + ((end.y - y) * step) / 10, id: 1 }
+	];
+	await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
+	await page.waitForTimeout(600);
+	for (let step = 1; step <= 10; step++) {
+		await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(step) });
+		await page.waitForTimeout(20);
 	}
 	await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 	await touch.detach();

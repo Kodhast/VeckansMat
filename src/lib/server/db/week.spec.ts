@@ -4,14 +4,21 @@ import { saveMenu } from '../../../../test/menus';
 import { WEEK } from '../../../../test/fixtures';
 import { createPerson } from './household';
 import { addShoppingItem } from './shopping';
-import { getWeek, listMenus, setWeekEaters, setWeekRow } from './menus';
+import { getWeek, listMenus, moveRow, setRowDone, setWeekEaters, setWeekRow } from './menus';
 import { addRecipe, findRecipeByName, getRecipe, setRecipeVote, updateRecipe } from './recipes';
 
 let db: D1Database;
 useTestDb((test) => (db = test));
 
 // Lines written by hand have no reason and nothing to swap to, and nobody has voted yet.
-const byHand = { reason: null, offer: null, alternatives: [], passedOn: [], vote: null };
+const byHand = {
+	reason: null,
+	offer: null,
+	alternatives: [],
+	passedOn: [],
+	vote: null,
+	done: false
+};
 const dinner = (weekday: number, text: string) => ({ weekday, meal: 'dinner' as const, text });
 
 describe('a week planned in the app', () => {
@@ -104,6 +111,94 @@ describe('a week planned in the app', () => {
 		expect((await getWeek(db, WEEK)).rows.map((r) => r.text)).toEqual(['Pannkakor']);
 		const [menu] = await listMenus(db);
 		expect(menu.items.map((i) => i.text)).toEqual(['Linssoppa', 'Pannkakor']);
+	});
+});
+
+describe('checking a day off (#212)', () => {
+	const done = async () =>
+		(await getWeek(db, WEEK)).rows.map((r) => [r.weekday, r.meal, r.text, r.done]);
+
+	it('checks a day off and takes the check back', async () => {
+		await setWeekRow(db, WEEK, dinner(1, 'Pannkakor'), []);
+		await setWeekRow(db, WEEK, dinner(2, 'Tacos'), []);
+		await setRowDone(db, WEEK, { weekday: 1, meal: 'dinner' }, true);
+		expect(await done()).toEqual([
+			[1, 'dinner', 'Pannkakor', true],
+			[2, 'dinner', 'Tacos', false]
+		]);
+		await setRowDone(db, WEEK, { weekday: 1, meal: 'dinner' }, false);
+		expect((await done())[0][3]).toBe(false);
+	});
+
+	it('is cleared when the day is written anew, and kept when the same dish is written', async () => {
+		await setWeekRow(db, WEEK, dinner(1, 'Pannkakor'), []);
+		await setRowDone(db, WEEK, { weekday: 1, meal: 'dinner' }, true);
+		await setWeekRow(db, WEEK, dinner(1, 'pannkakor'), []);
+		expect((await done())[0][3]).toBe(true);
+		await setWeekRow(db, WEEK, dinner(1, 'Tacos'), []);
+		expect((await done())[0][3]).toBe(false);
+	});
+});
+
+describe('moving a dish to another day (#212)', () => {
+	const days = async () =>
+		(await getWeek(db, WEEK)).rows.map((r) => `${r.weekday} ${r.meal} ${r.text}`);
+
+	it('swaps places with the dish on that day, with all it has', async () => {
+		await setWeekRow(
+			db,
+			WEEK,
+			{
+				...dinner(3, 'Pasta carbonara'),
+				reason: 'Snabb vardagsrätt',
+				alternatives: [{ text: 'Tacos', reason: 'Fredagsmys' }],
+				passedOn: ['Pizza']
+			},
+			[]
+		);
+		await setWeekRow(db, WEEK, dinner(5, 'Linssoppa'), []);
+		await setRowDone(db, WEEK, { weekday: 3, meal: 'dinner' }, true);
+		await moveRow(db, WEEK, { weekday: 3, meal: 'dinner' }, { weekday: 5, meal: 'dinner' });
+		const { rows } = await getWeek(db, WEEK);
+		expect(rows.map((r) => [r.weekday, r.text, r.reason, r.done])).toEqual([
+			[3, 'Linssoppa', null, false],
+			[5, 'Pasta carbonara', 'Snabb vardagsrätt', true]
+		]);
+		expect(rows[1].alternatives).toEqual([{ text: 'Tacos', reason: 'Fredagsmys' }]);
+		expect(rows[1].passedOn).toEqual(['Pizza']);
+	});
+
+	it('moves to an empty day and leaves the day it came from empty', async () => {
+		await setWeekRow(db, WEEK, dinner(3, 'Pasta carbonara'), []);
+		await moveRow(db, WEEK, { weekday: 3, meal: 'dinner' }, { weekday: 4, meal: 'dinner' });
+		expect(await days()).toEqual(['4 dinner Pasta carbonara']);
+		// Moved back, as Ångra does.
+		await moveRow(db, WEEK, { weekday: 4, meal: 'dinner' }, { weekday: 3, meal: 'dinner' });
+		expect(await days()).toEqual(['3 dinner Pasta carbonara']);
+	});
+
+	it('moves a dinner to a lunch and back', async () => {
+		await setWeekRow(db, WEEK, dinner(5, 'Pannkakor'), []);
+		await setWeekRow(db, WEEK, { weekday: 6, meal: 'lunch', text: 'Rester' }, []);
+		await moveRow(db, WEEK, { weekday: 5, meal: 'dinner' }, { weekday: 6, meal: 'lunch' });
+		expect(await days()).toEqual(['5 dinner Rester', '6 lunch Pannkakor']);
+	});
+
+	it('changes nothing when moved to its own day, and leaves lines from old notes', async () => {
+		await saveMenu(db, {
+			weekStart: WEEK,
+			source: 'photo',
+			items: [{ text: 'Linssoppa', recipeName: 'Linssoppa', meal: 'dinner' }]
+		});
+		await setWeekRow(db, WEEK, dinner(1, 'Pizza'), []);
+		await moveRow(db, WEEK, { weekday: 1, meal: 'dinner' }, { weekday: 1, meal: 'dinner' });
+		await moveRow(db, WEEK, { weekday: 1, meal: 'dinner' }, { weekday: 2, meal: 'dinner' });
+		expect(await days()).toEqual(['2 dinner Pizza']);
+		const [menu] = await listMenus(db);
+		expect(menu.items.map((i) => [i.weekday, i.text])).toEqual([
+			[null, 'Linssoppa'],
+			[2, 'Pizza']
+		]);
 	});
 });
 

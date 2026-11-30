@@ -70,6 +70,8 @@
 		/* A dish, shown or written, has the same size and place, so the line does not jump. */
 		--menu-dish-size: 1.1875rem;
 		--menu-line-padding: 0.5rem 0.25rem;
+		/* The ring before a day's dish (#212), which the day being written keeps room for. */
+		--menu-check: 2.5rem;
 
 		position: relative;
 		margin: 0 0.125rem;

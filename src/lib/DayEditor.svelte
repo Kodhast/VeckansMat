@@ -150,6 +150,7 @@
 
 <style>
 	.editing {
+		margin-left: var(--menu-check);
 		padding-bottom: 0.5rem;
 		border-radius: 0.5rem;
 		background: var(--menu-chip);

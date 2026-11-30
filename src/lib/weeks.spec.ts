@@ -103,6 +103,11 @@ describe('voting on a line', () => {
 		expect(canVote(row(4), '2030-03-04', '2030-03-06')).toBe(false);
 	});
 
+	it('is for a new dish checked off as eaten, before its day has passed', () => {
+		expect(canVote({ ...row(4), done: true }, '2030-03-04', '2030-03-06')).toBe(true);
+		expect(canVote({ ...row(4, false), done: true }, '2030-03-04', '2030-03-06')).toBe(false);
+	});
+
 	it('is not for a dish eaten a week before, nor a line that is no dish', () => {
 		expect(canVote(row(1, false), '2030-03-04', '2030-03-06')).toBe(false);
 		expect(canVote(row(1, false, null), '2030-03-04', '2030-03-06')).toBe(false);
