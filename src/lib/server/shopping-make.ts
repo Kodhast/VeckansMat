@@ -46,11 +46,17 @@ export async function shoppingPlan(
 const basisOf = (dishes: PlannedDish[]) =>
 	JSON.stringify(dishes.map((d) => [d.id, d.portions, d.ingredients]));
 
-/** A fingerprint in the order of the dishes' ids, so that moving a dish to another day is no change. */
+/**
+ * A fingerprint whatever the order of its dishes, so that moving a dish to another day is no
+ * change (#212). Fingerprints already saved are in the order the dishes are eaten, so it is the
+ * comparison that leaves the order out, not `basisOf`.
+ */
 function byDish(basis: string): string {
 	try {
-		const dishes = JSON.parse(basis) as [number, ...unknown[]][];
-		return JSON.stringify([...dishes].sort((a, b) => a[0] - b[0]));
+		return (JSON.parse(basis) as unknown[])
+			.map((dish) => JSON.stringify(dish))
+			.sort()
+			.join();
 	} catch {
 		return basis;
 	}

@@ -52,11 +52,23 @@ export async function writeDay(page: Page, day: string, text: string) {
 	await expect(page.getByRole('button', { name: `Middag ${day}: ${text}` })).toBeVisible();
 }
 
-/** Moves a finger from x, y by dx, dy in ten steps, as a swipe on a phone, `pause` ms apart. */
-export async function swipeAt(page: Page, x: number, y: number, dx: number, dy = 0, pause = 0) {
+/**
+ * Moves a finger from x, y by dx, dy in ten steps, as a swipe on a phone, `pause` ms apart, after
+ * holding it still for `hold` ms.
+ */
+export async function swipeAt(
+	page: Page,
+	x: number,
+	y: number,
+	dx: number,
+	dy = 0,
+	pause = 0,
+	hold = 0
+) {
 	const touch = await page.context().newCDPSession(page);
 	const at = (step: number) => [{ x: x + (dx * step) / 10, y: y + (dy * step) / 10, id: 1 }];
 	await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
+	if (hold) await page.waitForTimeout(hold);
 	for (let step = 1; step <= 10; step++) {
 		if (pause) await page.waitForTimeout(pause);
 		await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(step) });
@@ -79,25 +91,13 @@ export async function holdAndDrag(
 	if (!start) throw new Error('Nothing to hold');
 	const x = start.x + 24;
 	const y = start.y + start.height / 2;
-	let end = { x, y };
-	if ('dx' in to) end = { x: x + to.dx, y: y + to.dy };
-	else {
-		const box = await to.boundingBox();
-		if (!box) throw new Error('Nowhere to drag to');
-		end = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+	let move = to as { dx: number; dy: number };
+	if (!('dx' in to)) {
+		const end = await to.boundingBox();
+		if (!end) throw new Error('Nowhere to drag to');
+		move = { dx: end.x + end.width / 2 - x, dy: end.y + end.height / 2 - y };
 	}
-	const touch = await page.context().newCDPSession(page);
-	const at = (step: number) => [
-		{ x: x + ((end.x - x) * step) / 10, y: y + ((end.y - y) * step) / 10, id: 1 }
-	];
-	await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
-	await page.waitForTimeout(600);
-	for (let step = 1; step <= 10; step++) {
-		await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(step) });
-		await page.waitForTimeout(20);
-	}
-	await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-	await touch.detach();
+	await swipeAt(page, x, y, move.dx, move.dy, 20, 600);
 }
 
 /** The account button in the header, which opens the account menu (#174). */

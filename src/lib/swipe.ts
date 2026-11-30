@@ -130,7 +130,7 @@ export function swipeNav<P extends string>(
 		function move(event: TouchEvent) {
 			if (!touch) return;
 			// A dish being dragged to another day (drag.ts) takes the finger.
-			if (node.querySelector('[data-dragging]')) {
+			if ((event.target as Element).closest('[data-dragging]')) {
 				touch = null;
 				return;
 			}

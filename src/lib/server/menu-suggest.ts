@@ -22,7 +22,7 @@ import {
 	type Week
 } from './db/menus';
 import { offerOf } from '../offers';
-import { daysAfter, hasLunch, notBefore, swedishToday, WEEK_DAYS } from '../weeks';
+import { daysAfter, hasLunch, notBefore, sameSlot, swedishToday, WEEK_DAYS } from '../weeks';
 import { currentOffers } from './db/offers';
 
 /** Why there is no suggestion: Claude failed, or the month's cap for Claude is spent. */
@@ -41,8 +41,6 @@ const MAX_OFFER_DINNERS = 2;
 
 /** A suggested day: the dish, why, and what to swap to. */
 export type SuggestedRow = Slot & Choice & { alternatives: Choice[] };
-
-const sameSlot = (a: Slot, b: Slot) => a.weekday === b.weekday && a.meal === b.meal;
 
 /** Asks Claude, and keeps each day it answered right even when another is not. */
 export async function suggestMenu(request: MenuRequest, ask: Ask): Promise<SuggestedRow[]> {
@@ -178,8 +176,7 @@ export async function suggestWeek(
 	const week = await getWeek(db, weekStart);
 	const byHand = week.rows.filter((r) => r.reason === null);
 	// A dish checked off as eaten stays even when the whole week is asked for (#212).
-	const done = week.rows.filter((r) => r.done);
-	const kept = wholeWeek ? done : [...byHand, ...done.filter((r) => r.reason !== null)];
+	const kept = week.rows.filter((r) => r.done || (!wholeWeek && r.reason === null));
 	const fill = weekSlots(week).filter((slot) => !kept.some((r) => sameSlot(r, slot)));
 	if (!fill.length) return;
 	const rows = await suggestMenu(await request(db, week, fill, kept, eaters, wish), ask);

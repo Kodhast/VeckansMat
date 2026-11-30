@@ -90,7 +90,8 @@ describe('voting on a line', () => {
 	const row = (weekday: number, isNew = true, recipeId: number | null = 1) => ({
 		weekday,
 		isNew,
-		recipeId
+		recipeId,
+		done: false
 	});
 
 	it('is for a new dish on a day that has passed, in an old week too', () => {

@@ -6,7 +6,7 @@ import type { Attachment } from 'svelte/attachments';
 // cannot. A mouse drags with pointer events.
 
 /** How long a finger is held still before the dish lifts, in milliseconds. */
-export const HOLD = 450;
+const HOLD = 450;
 /** How far a finger moves before it counts as a scroll, in pixels. */
 const SLOP = 10;
 /** How near the top or bottom of the screen the page scrolls along, in pixels. */
@@ -18,15 +18,18 @@ function slotAt(x: number, y: number, from: string): string | null {
 	return slot && slot !== from ? slot : null;
 }
 
-/** Stops the click that follows letting go of a mouse, which would open the day for writing. */
-function swallowClick() {
+/**
+ * Stops the click that follows letting go of a mouse on the line, which would open the day for
+ * writing. Let go on another line, the click goes to a parent of both, where nothing happens.
+ */
+function swallowClick(node: HTMLElement) {
 	const swallow = (event: Event) => {
 		event.preventDefault();
 		event.stopPropagation();
 	};
-	window.addEventListener('click', swallow, { capture: true, once: true });
+	node.addEventListener('click', swallow, { capture: true, once: true });
 	// The click comes before any timer, so one that never comes is not waited for.
-	setTimeout(() => window.removeEventListener('click', swallow, { capture: true }));
+	setTimeout(() => node.removeEventListener('click', swallow, { capture: true }));
 }
 
 /**
@@ -63,11 +66,13 @@ export function dragLine(
 				if (Math.hypot(x - start.x, y - start.y) > SLOP) reset();
 				return false;
 			}
+			// Found before the line moves, so the browser lays out the page once per move. The
+			// lifted line lets the finger through to the line below, wherever it is.
+			const slot = slotAt(x, y, from);
+			if (slot !== over) onover((over = slot));
 			node.style.translate = `0 ${y - start.y}px`;
 			if (y < EDGE) window.scrollBy(0, -8);
 			else if (y > window.innerHeight - EDGE) window.scrollBy(0, 8);
-			const slot = slotAt(x, y, from);
-			if (slot !== over) onover((over = slot));
 			return true;
 		}
 
@@ -112,7 +117,7 @@ export function dragLine(
 		};
 		const pointerUp = () => {
 			window.removeEventListener('pointermove', pointerMove);
-			if (release()) swallowClick();
+			if (release()) swallowClick(node);
 		};
 		// A long press would otherwise open the phone's menu for the text.
 		const menu = (e: Event) => start && e.preventDefault();
