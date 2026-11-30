@@ -79,7 +79,7 @@ export async function swipeAt(
 
 /**
  * Holds a finger still on `from` until the dish lifts (drag.ts), then drags it by dx, dy, or to
- * the middle of `to`, and lets go.
+ * the middle of `to`, and lets go. Answers how far the page scrolled meanwhile.
  */
 export async function holdAndDrag(
 	page: Page,
@@ -97,7 +97,10 @@ export async function holdAndDrag(
 		if (!end) throw new Error('Nowhere to drag to');
 		move = { dx: end.x + end.width / 2 - x, dy: end.y + end.height / 2 - y };
 	}
+	const scrolled = () => page.evaluate(() => window.scrollY);
+	const before = await scrolled();
 	await swipeAt(page, x, y, move.dx, move.dy, 20, 600);
+	return (await scrolled()) - before;
 }
 
 /** The account button in the header, which opens the account menu (#174). */

@@ -439,7 +439,8 @@ test('a dish held still is dragged to another day, and Ångra puts it back (#212
 	const day = (name: string) => page.getByRole('button', { name: new RegExp(`^Middag ${name}:`) });
 
 	// Onto a day with a dish, the two swap places, without the day opening for writing.
-	await holdAndDrag(page, day('onsdag'), day('fredag'));
+	// The page stays where it is while the dish is dragged.
+	expect(await holdAndDrag(page, day('onsdag'), day('fredag'))).toBe(0);
 	await expect(day('onsdag')).toHaveAccessibleName('Middag onsdag: Rester');
 	await expect(day('fredag')).toHaveAccessibleName('Middag fredag: Fiskgratäng');
 	await expect(page.getByRole('textbox', { name: /^Middag/ })).toHaveCount(0);

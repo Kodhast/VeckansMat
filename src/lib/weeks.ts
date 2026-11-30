@@ -36,13 +36,13 @@ export const WEEKDAY_NAMES = [
 	'söndag'
 ];
 
-/** Days named in a sentence, in week order: "tisdag, fredag och lunch lördag". */
 /** Whether two lines are the same day's dinner or lunch. */
 export const sameSlot = (
 	a: { weekday: number | null; meal: Meal },
 	b: { weekday: number | null; meal: Meal }
 ) => a.weekday === b.weekday && a.meal === b.meal;
 
+/** Days named in a sentence, in week order: "tisdag, fredag och lunch lördag". */
 export function dayList(days: { weekday: number; meal: Meal }[]): string {
 	const names = days
 		.toSorted(
