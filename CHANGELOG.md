@@ -3,6 +3,11 @@
 Det hushållet märker, en rad per ändring. Versionen höjs i PR:en som gör ändringen
 (se `.claude/skills/release/SKILL.md`).
 
+## 0.23.0
+
+- Veckan: en rätt kan bockas av när den är lagad och äten (#212). Ringen framför rätten bockar av, och rätten stryks över som på en lapp. En ny rätt som bockats av kan röstas på direkt. En avbockad rätt ligger kvar när Claude föreslår veckan igen. Skriver man en annan rätt på dagen försvinner bocken.
+- Veckan: håll fingret still på en rätt en stund och dra den sedan till en annan dag (#212). Står det redan en rätt där byter de två plats, och Ångra flyttar tillbaka. Motivering, reserver och erbjudande följer med rätten. Inköpslistan säger inte längre att veckan har ändrats när en rätt bara har flyttats.
+
 ## 0.22.0
 
 - En vara på inköpslistan kan få en annan text (#208): Ändra i varans infobubbla öppnar samma ark som mängden, nu med fältet Vara överst. En ändrad text får en penna efter namnet, infobubblan säger vad Claude skrev, och "Som Claude skrev" tar tillbaka den. Varan ligger kvar när listan görs om, precis som en vara med ändrad mängd. Texten i infobubblan syns nu tydligt på den mörka bubblan.

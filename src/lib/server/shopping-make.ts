@@ -46,9 +46,25 @@ export async function shoppingPlan(
 const basisOf = (dishes: PlannedDish[]) =>
 	JSON.stringify(dishes.map((d) => [d.id, d.portions, d.ingredients]));
 
+/**
+ * A fingerprint whatever the order of its dishes, so that moving a dish to another day is no
+ * change (#212). Fingerprints already saved are in the order the dishes are eaten, so it is the
+ * comparison that leaves the order out, not `basisOf`.
+ */
+function byDish(basis: string): string {
+	try {
+		return (JSON.parse(basis) as unknown[])
+			.map((dish) => JSON.stringify(dish))
+			.sort()
+			.join();
+	} catch {
+		return basis;
+	}
+}
+
 /** Whether the week has changed since its list was made from it, so the list can be updated. */
 export const listChanged = (made: string | null, now: string, items: ShoppingItem[]) =>
-	made !== null && made !== now && items.some((item) => item.origin !== 'hand');
+	made !== null && byDish(made) !== byDish(now) && items.some((item) => item.origin !== 'hand');
 
 /** Why Claude made no list: it failed, or the month's cap is spent. */
 export class ShoppingListError extends Error {

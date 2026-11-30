@@ -6,7 +6,7 @@ import { WEEK } from '../../../test/fixtures';
 import { ClaudeLimitError, type Ask } from './claude/claude';
 import { MENU_PROMPT, menuContent, menuSchema, type MenuRequest } from './claude/menu-prompt';
 import { createPerson, saveSettings } from './db/household';
-import { getMenuHistory, getWeek, setWeekEaters, setWeekRow } from './db/menus';
+import { getMenuHistory, getWeek, setRowDone, setWeekEaters, setWeekRow } from './db/menus';
 import { addRecipe, getRecipe, setRecipeVote, updateRecipe } from './db/recipes';
 import { suggestMenu, suggestWeek, swapRow } from './menu-suggest';
 import { addWeeks } from '../weeks';
@@ -392,6 +392,24 @@ describe('suggesting a week', () => {
 		expect(rows.find((r) => r.weekday === 3 && r.meal === 'lunch')?.text).toBe('Soppa');
 	});
 
+	it('keeps a dish checked off as eaten, even when the whole week is asked for (#212)', async () => {
+		await suggestWeek(db, WEEK, '', [], answering(fullWeek('Första')));
+		await setWeekRow(db, WEEK, { weekday: 2, meal: 'dinner', text: 'Tacos' }, []);
+		await setRowDone(db, WEEK, { weekday: 1, meal: 'dinner' }, true);
+		await setRowDone(db, WEEK, { weekday: 2, meal: 'dinner' }, true);
+
+		await suggestWeek(db, WEEK, '', [], answering(fullWeek('Andra')));
+		let rows = (await getWeek(db, WEEK)).rows;
+		expect(rows.slice(0, 3).map((r) => r.text)).toEqual(['Första 1', 'Tacos', 'Andra 3']);
+
+		const ask = answering(fullWeek('Tredje'));
+		await suggestWeek(db, WEEK, '', [], ask, true);
+		const [, plan] = ask.mock.calls[0][0].messages[0].content as { text: string }[];
+		expect(plan.text).toContain('Plan these, in this order: Wednesday dinner,');
+		rows = (await getWeek(db, WEEK)).rows;
+		expect(rows.slice(0, 3).map((r) => r.text)).toEqual(['Första 1', 'Tacos', 'Tredje 3']);
+	});
+
 	it('keeps a day changed by hand while Claude was thinking about the whole week', async () => {
 		await setWeekRow(db, WEEK, { weekday: 1, meal: 'dinner', text: 'Tacos' }, []);
 		const ask = vi.fn<Ask>().mockImplementation(async (params) => {
@@ -510,6 +528,12 @@ describe('swapping a day', () => {
 	it('does nothing on an empty day or one written by hand', async () => {
 		expect(await swapRow(db, WEEK, MONDAY, vi.fn<Ask>())).toBeNull();
 		await setWeekRow(db, WEEK, { ...MONDAY, text: 'Äta ute' }, []);
+		expect(await swapRow(db, WEEK, MONDAY, vi.fn<Ask>())).toBeNull();
+	});
+
+	it('does nothing on a day checked off as eaten (#212)', async () => {
+		await setWeekRow(db, WEEK, { ...MONDAY, text: 'Tacos', reason: 'Fredagsmys' }, []);
+		await setRowDone(db, WEEK, MONDAY, true);
 		expect(await swapRow(db, WEEK, MONDAY, vi.fn<Ask>())).toBeNull();
 	});
 });

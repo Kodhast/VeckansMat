@@ -36,6 +36,12 @@ export const WEEKDAY_NAMES = [
 	'söndag'
 ];
 
+/** Whether two lines are the same day's dinner or lunch. */
+export const sameSlot = (
+	a: { weekday: number | null; meal: Meal },
+	b: { weekday: number | null; meal: Meal }
+) => a.weekday === b.weekday && a.meal === b.meal;
+
 /** Days named in a sentence, in week order: "tisdag, fredag och lunch lördag". */
 export function dayList(days: { weekday: number; meal: Meal }[]): string {
 	const names = days
@@ -185,10 +191,13 @@ export function shownWeek(
 
 /**
  * Whether the household may vote on a day's line: a dish never on a week before, on a day that
- * has passed in Sweden.
+ * has passed in Sweden or checked off as eaten (#212).
  */
 export const canVote = (
-	row: { weekday: number; recipeId: number | null; isNew: boolean },
+	row: { weekday: number; recipeId: number | null; isNew: boolean; done: boolean },
 	weekStart: string,
 	today: string
-) => row.recipeId !== null && row.isNew && iso(addDays(weekStart, row.weekday - 1)) < today;
+) =>
+	row.recipeId !== null &&
+	row.isNew &&
+	(row.done || iso(addDays(weekStart, row.weekday - 1)) < today);

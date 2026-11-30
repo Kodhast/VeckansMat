@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 // Links point at the made-up recipe site in test/e2e-recipe-site.mjs, which also stands in for
 // Claude's API.
@@ -52,17 +52,55 @@ export async function writeDay(page: Page, day: string, text: string) {
 	await expect(page.getByRole('button', { name: `Middag ${day}: ${text}` })).toBeVisible();
 }
 
-/** Moves a finger from x, y by dx, dy in ten steps, as a swipe on a phone, `pause` ms apart. */
-export async function swipeAt(page: Page, x: number, y: number, dx: number, dy = 0, pause = 0) {
+/**
+ * Moves a finger from x, y by dx, dy in ten steps, as a swipe on a phone, `pause` ms apart, after
+ * holding it still for `hold` ms.
+ */
+export async function swipeAt(
+	page: Page,
+	x: number,
+	y: number,
+	dx: number,
+	dy = 0,
+	pause = 0,
+	hold = 0
+) {
 	const touch = await page.context().newCDPSession(page);
 	const at = (step: number) => [{ x: x + (dx * step) / 10, y: y + (dy * step) / 10, id: 1 }];
 	await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
+	if (hold) await page.waitForTimeout(hold);
 	for (let step = 1; step <= 10; step++) {
 		if (pause) await page.waitForTimeout(pause);
 		await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(step) });
 	}
 	await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 	await touch.detach();
+}
+
+/**
+ * Holds a finger still on `from` until the dish lifts (drag.ts), then drags it by dx, dy, or to
+ * the middle of `to`, and lets go. Answers how far the page scrolled meanwhile.
+ */
+export async function holdAndDrag(
+	page: Page,
+	from: Locator,
+	to: Locator | { dx: number; dy: number }
+) {
+	await from.evaluate((line) => line.scrollIntoView({ block: 'center', behavior: 'instant' }));
+	const start = await from.boundingBox();
+	if (!start) throw new Error('Nothing to hold');
+	const x = start.x + 24;
+	const y = start.y + start.height / 2;
+	let move = to as { dx: number; dy: number };
+	if (!('dx' in to)) {
+		const end = await to.boundingBox();
+		if (!end) throw new Error('Nowhere to drag to');
+		move = { dx: end.x + end.width / 2 - x, dy: end.y + end.height / 2 - y };
+	}
+	const scrolled = () => page.evaluate(() => window.scrollY);
+	const before = await scrolled();
+	await swipeAt(page, x, y, move.dx, move.dy, 20, 600);
+	return (await scrolled()) - before;
 }
 
 /** The account button in the header, which opens the account menu (#174). */

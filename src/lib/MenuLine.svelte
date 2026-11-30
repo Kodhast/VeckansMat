@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { dragLine } from './drag.ts';
 	import Icon from './Icon.svelte';
 	import VoteButton from './VoteButton.svelte';
 	import { offerText, type ChosenOffer } from './offers.ts';
@@ -8,6 +9,8 @@
 	// button that swaps them, and a new dish on a day that has passed one to vote on it instead.
 	// A dish chosen for an offer shows its price tag instead of why, which opens the offers.
 	// A dish that can be cooked has a pot at the end of its line, which opens it in Laga (#174).
+	// A ring before the dish checks it off as eaten, and a dish held still for a moment can be
+	// dragged to another day (#212).
 	let {
 		name,
 		lunch = false,
@@ -23,7 +26,13 @@
 		onoffer,
 		onswap,
 		onvote,
-		cookHref
+		cookHref,
+		slot,
+		done = false,
+		ondone,
+		dropping = false,
+		onover,
+		ondrop
 	}: {
 		/** The meal and the day, as "Middag måndag". */
 		name: string;
@@ -48,10 +57,51 @@
 		onoffer?: () => void;
 		/** Laga for the dish and day, given when the line is a dish that can be cooked. */
 		cookHref?: string;
+		/** The day and meal, which a dish dragged here is let go on. */
+		slot: string;
+		/** Checked off as eaten. */
+		done?: boolean;
+		/** Given when the line can be checked off and dragged, which an empty one cannot. */
+		ondone?: () => void;
+		/** A dish being dragged is over this line. */
+		dropping?: boolean;
+		onover?: (slot: string | null) => void;
+		ondrop?: (slot: string) => void;
 	} = $props();
+
+	// Made once, so that the line being dragged is never torn down by the page changing around it.
+	const drag = dragLine(
+		(over) => onover?.(over),
+		(to) => ondrop?.(to)
+	);
 </script>
 
-<div class={['menu-line', lunch && 'lunch', swapped && 'swapped']}>
+<div
+	class={[
+		'menu-line',
+		lunch && 'lunch',
+		swapped && 'swapped',
+		done && 'done',
+		dropping && 'dropping'
+	]}
+	data-slot={slot}
+	{@attach ondone ? drag : undefined}
+>
+	{#if ondone}
+		<button
+			type="button"
+			class="check"
+			aria-label="Bocka av {text} ({name.toLowerCase()})"
+			aria-pressed={done}
+			onclick={ondone}
+		>
+			<span class="ring">
+				{#if done}<Icon name="check" />{/if}
+			</span>
+		</button>
+	{:else}
+		<span class="check" aria-hidden="true"></span>
+	{/if}
 	<div class="main">
 		<button type="button" class="show" aria-label="{name}: {text || 'tom'}" onclick={onedit}>
 			{#if lunch}<span class="label">{MEAL_LABELS.lunch}</span>{/if}
@@ -79,7 +129,7 @@
 		<span class="swap waiting" role="status" aria-label="Byter {name}">
 			<kh-dots bouncing></kh-dots>
 		</span>
-	{:else if swappable}
+	{:else if swappable && !done}
 		<button
 			type="button"
 			class="kh-icon-btn swap"
@@ -90,7 +140,7 @@
 			<Icon name="swap" />
 		</button>
 	{/if}
-	{#if cookHref}
+	{#if cookHref && !done}
 		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved by Veckan, with the week and day after it -->
 		<a class="kh-icon-btn cook" href={cookHref} aria-label="Laga {text}"><Icon name="cook" /></a>
 	{/if}
@@ -102,14 +152,72 @@
 		display: flex;
 		align-items: flex-start;
 		transition: background-color 0.3s;
+		/* A finger held on a dish lifts it, rather than selecting its text. */
+		-webkit-user-select: none;
+		user-select: none;
+		-webkit-touch-callout: none;
 	}
 
 	.lunch {
 		--menu-dish-size: 1rem;
 	}
 
-	.swapped {
+	.swapped,
+	.dropping {
 		background: var(--kh-primary-container);
+	}
+
+	.dropping {
+		outline: 2px solid var(--kh-primary);
+	}
+
+	/* Lifted under the finger, which finds the line below it through this one. */
+	.menu-line:global([data-dragging]) {
+		position: relative;
+		z-index: 2;
+		background: var(--menu-paper);
+		box-shadow: 0 0.75rem 1.75rem rgb(60 30 15 / 0.28);
+		rotate: -1.5deg;
+		pointer-events: none;
+	}
+
+	/* The ring, as the shopping list's, in a square the size of a finger. */
+	.check {
+		flex-shrink: 0;
+		width: var(--menu-check);
+		min-height: 2.75rem;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		display: grid;
+		place-items: center;
+		cursor: pointer;
+	}
+
+	.ring {
+		width: 1.375rem;
+		height: 1.375rem;
+		box-sizing: border-box;
+		border: 2px solid var(--kh-primary);
+		border-radius: 50%;
+		display: grid;
+		place-items: center;
+		color: var(--kh-on-primary);
+	}
+
+	.done .ring {
+		background: var(--kh-primary);
+	}
+
+	.ring :global(svg) {
+		width: 0.875rem;
+		height: 0.875rem;
+	}
+
+	/* Struck through in the theme's colour, as on a note. */
+	.done .dish {
+		color: var(--menu-empty);
+		text-decoration: line-through 2px var(--kh-primary);
 	}
 
 	.main {

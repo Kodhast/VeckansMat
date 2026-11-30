@@ -90,7 +90,8 @@ describe('voting on a line', () => {
 	const row = (weekday: number, isNew = true, recipeId: number | null = 1) => ({
 		weekday,
 		isNew,
-		recipeId
+		recipeId,
+		done: false
 	});
 
 	it('is for a new dish on a day that has passed, in an old week too', () => {
@@ -101,6 +102,11 @@ describe('voting on a line', () => {
 	it('is not for today or a day to come', () => {
 		expect(canVote(row(3), '2030-03-04', '2030-03-06')).toBe(false);
 		expect(canVote(row(4), '2030-03-04', '2030-03-06')).toBe(false);
+	});
+
+	it('is for a new dish checked off as eaten, before its day has passed', () => {
+		expect(canVote({ ...row(4), done: true }, '2030-03-04', '2030-03-06')).toBe(true);
+		expect(canVote({ ...row(4, false), done: true }, '2030-03-04', '2030-03-06')).toBe(false);
 	});
 
 	it('is not for a dish eaten a week before, nor a line that is no dish', () => {

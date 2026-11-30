@@ -22,7 +22,7 @@ import {
 	type Week
 } from './db/menus';
 import { offerOf } from '../offers';
-import { daysAfter, hasLunch, notBefore, swedishToday, WEEK_DAYS } from '../weeks';
+import { daysAfter, hasLunch, notBefore, sameSlot, swedishToday, WEEK_DAYS } from '../weeks';
 import { currentOffers } from './db/offers';
 
 /** Why there is no suggestion: Claude failed, or the month's cap for Claude is spent. */
@@ -41,8 +41,6 @@ const MAX_OFFER_DINNERS = 2;
 
 /** A suggested day: the dish, why, and what to swap to. */
 export type SuggestedRow = Slot & Choice & { alternatives: Choice[] };
-
-const sameSlot = (a: Slot, b: Slot) => a.weekday === b.weekday && a.meal === b.meal;
 
 /** Asks Claude, and keeps each day it answered right even when another is not. */
 export async function suggestMenu(request: MenuRequest, ask: Ask): Promise<SuggestedRow[]> {
@@ -164,8 +162,8 @@ async function request(
 
 /**
  * Fills the week with Claude's suggestion for those who eat, replacing Claude's earlier one. What
- * was written by hand stays, unless the whole week is asked for. Nothing is written when Claude
- * fails.
+ * was written by hand stays, unless the whole week is asked for, and what is checked off always
+ * does. Nothing is written when Claude fails.
  */
 export async function suggestWeek(
 	db: D1Database,
@@ -177,7 +175,8 @@ export async function suggestWeek(
 ): Promise<void> {
 	const week = await getWeek(db, weekStart);
 	const byHand = week.rows.filter((r) => r.reason === null);
-	const kept = wholeWeek ? [] : byHand;
+	// A dish checked off as eaten stays even when the whole week is asked for (#212).
+	const kept = week.rows.filter((r) => r.done || (!wholeWeek && r.reason === null));
 	const fill = weekSlots(week).filter((slot) => !kept.some((r) => sameSlot(r, slot)));
 	if (!fill.length) return;
 	const rows = await suggestMenu(await request(db, week, fill, kept, eaters, wish), ask);
@@ -200,7 +199,7 @@ interface Swap {
 
 /**
  * Swaps the dish Claude chose for a day for the next alternative, or for new ones from Claude
- * when they are used up. Null when the day has no dish from Claude.
+ * when they are used up. Null when the day has no dish from Claude, or it is checked off.
  */
 export async function swapRow(
 	db: D1Database,
@@ -210,7 +209,7 @@ export async function swapRow(
 ): Promise<Swap | null> {
 	const week = await getWeek(db, weekStart);
 	const row = week.rows.find((r) => sameSlot(r, slot));
-	if (!row || row.reason === null) return null;
+	if (!row || row.reason === null || row.done) return null;
 	const others = week.rows.filter((r) => !sameSlot(r, slot));
 	const passedOn = [...row.passedOn, row.text];
 	// An alternative written on another day since, or voted never again, is passed over.

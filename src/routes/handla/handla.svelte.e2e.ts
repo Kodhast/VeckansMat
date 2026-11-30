@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { assertSinglePrimaryAction } from '@kodhast/web-ui/prov.js';
-import { countLoads, open, reload, saved, swipeAt, writeDay } from '../../../test/e2e';
+import { countLoads, holdAndDrag, open, reload, saved, swipeAt, writeDay } from '../../../test/e2e';
 import { shownWeek, swedishToday } from '../../lib/weeks';
 
 // D-3: högst en primär handling (fylld knapp eller huvudknappen) synlig när varje prov är klart.
@@ -263,6 +263,21 @@ test('a list made before the week changed offers to be updated', async ({ page }
 	await page.getByRole('button', { name: 'Uppdatera listan' }).click();
 	await expect(changed).toHaveCount(0);
 	await expect(page.getByRole('checkbox', { name: 'Till linsgryta i handlaprovet' })).toBeVisible();
+});
+
+test('a dish moved to another day leaves the list as it is (#212)', async ({ page }) => {
+	await open(page, '/');
+	await holdAndDrag(
+		page,
+		page.getByRole('button', { name: 'Middag onsdag: Linsgryta i handlaprovet' }),
+		page.getByRole('button', { name: /^Middag måndag:/ })
+	);
+	await expect(
+		page.getByRole('button', { name: 'Middag måndag: Linsgryta i handlaprovet' })
+	).toBeVisible();
+	await open(page, '/handla');
+	await expect(page.getByRole('checkbox', { name: 'Till linsgryta i handlaprovet' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Veckan har ändrats' })).toHaveCount(0);
 });
 
 test('a list being made for one week leaves the other week alone', async ({ page }) => {
