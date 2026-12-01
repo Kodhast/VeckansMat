@@ -106,18 +106,17 @@ test.describe('without a Google picture', () => {
 		const circle = page.getByRole('region', { name: 'Konto' }).locator('.kh-avatar__circle');
 		await expect(circle).toHaveText('SE');
 		// primaryContainer, not primary: the same fill as the avatar in the header.
-		const [card, header] = await Promise.all([
-			circle.evaluate((el) => getComputedStyle(el).backgroundColor),
-			page.evaluate(() => {
-				const probe = document.createElement('div');
-				probe.style.backgroundColor = 'var(--kh-primary-container)';
-				document.body.append(probe);
-				const colour = getComputedStyle(probe).backgroundColor;
-				probe.remove();
-				return colour;
-			})
-		]);
-		expect(card).toBe(header);
+		const [fill, expected] = await circle.evaluate((el) => {
+			el.insertAdjacentHTML(
+				'afterend',
+				'<i id="probe" style="background-color: var(--kh-primary-container)"></i>'
+			);
+			const probe = el.ownerDocument.getElementById('probe')!;
+			const colour = getComputedStyle(probe).backgroundColor;
+			probe.remove();
+			return [getComputedStyle(el).backgroundColor, colour];
+		});
+		expect(fill).toBe(expected);
 	});
 
 	test('logged in: a green dot online, a grey hollow ring offline', async ({ page, context }) => {
