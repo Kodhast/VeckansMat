@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # För hand när GitHub inte startat körningen för en push (som efter #217), så att releasens grind ser en grön CI.
+  workflow_dispatch:
 
 permissions:
   contents: read
