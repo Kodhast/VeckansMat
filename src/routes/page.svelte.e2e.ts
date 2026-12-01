@@ -19,6 +19,18 @@ test('web-ui elements are registered in the browser', async ({ page }) => {
 	expect(await page.evaluate(() => customElements.get('kh-toolbar') !== undefined)).toBe(true);
 });
 
+test("the shared icons are drawn from web-ui's icons.svg as a file (#216)", async ({ page }) => {
+	await open(page, '/');
+	// <use> does not draw from a data: URL in Chrome, so the sprite has to be served as a file.
+	const use = page.locator('kh-toolbar svg use').first();
+	const href = (await use.getAttribute('href')) ?? '';
+	expect(href).toMatch(/icons[^/]*\.svg#calendar$/);
+	expect(href.startsWith('data:')).toBe(false);
+	expect((await page.request.get(href)).ok()).toBe(true);
+	const box = await use.boundingBox();
+	expect(box?.width ?? 0).toBeGreaterThan(0);
+});
+
 test('health endpoint answers', async ({ request }) => {
 	const response = await request.get('/api/health');
 	expect(response.ok()).toBe(true);
