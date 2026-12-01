@@ -3,6 +3,10 @@
 Det hushållet märker, en rad per ändring. Versionen höjs i PR:en som gör ändringen
 (se `.claude/skills/release/SKILL.md`).
 
+## 0.23.1
+
+- Ikonerna kommer från web-ui:s gemensamma uppsättning (Lucide, samma som i Kodhäst-apparna på Android, Kodhast/android-ui#134): plus, kryss, pilar, sök, penna, papperskorg, inställningar och de andra allmänna ikonerna. Rätternas sorter, butikens avdelningar och appens egna ikoner är kvar. Radera bland inställningarna krymper vid tryck i stället för att lyftas, som på Android. web-ui 3.1.0 → 3.6.0.
+
 ## 0.23.0
 
 - Veckan: en rätt kan bockas av när den är lagad och äten (#212). Ringen framför rätten bockar av, och rätten stryks över som på en lapp. En ny rätt som bockats av kan röstas på direkt. En avbockad rätt ligger kvar när Claude föreslår veckan igen. Skriver man en annan rätt på dagen försvinner bocken.

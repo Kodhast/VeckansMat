@@ -1,10 +1,32 @@
 <script lang="ts" module>
-	// Inline outline icons, so the app loads no icon font from elsewhere.
+	import iconsUrl from '@kodhast/web-ui/icons.svg?url';
+
+	// The shared Lucide set from web-ui (the same icons as android-ui, Kodhast/android-ui#134),
+	// keyed by the app's names.
+	const library = {
+		add: 'add',
+		remove: 'remove',
+		back: 'arrow-back',
+		close: 'close',
+		edit: 'edit',
+		next: 'chevron-right',
+		previous: 'chevron-left',
+		expand: 'expand-more',
+		check: 'check',
+		search: 'search',
+		settings: 'settings',
+		logout: 'logout',
+		info: 'info',
+		delete: 'delete',
+		person: 'person',
+		refresh: 'refresh',
+		week: 'calendar'
+	} as const;
+
+	// The app's own outline icons, the ones the shared set doesn't have: the dishes, the store's
+	// sections and the rest of the app's domain. The Rätter tab keeps its closed book; the shared
+	// `book` is an open one.
 	const paths = {
-		week: [
-			'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z',
-			'M3 10h18M8 3v4M16 3v4'
-		],
 		dishes: [
 			'M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5v14z',
 			'M6.5 17A2.5 2.5 0 0 0 4 19.5 2.5 2.5 0 0 0 6.5 22H20v-5'
@@ -14,18 +36,7 @@
 			'M19.5 20a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z',
 			'M2 3h3l2.7 12.4a2 2 0 0 0 2 1.6h8.6a2 2 0 0 0 2-1.5L22 8H6'
 		],
-		refresh: ['M21 12a9 9 0 1 1-3-6.7L21 8', 'M21 3v5h-5'],
 		history: ['M3 12a9 9 0 1 0 3-6.7L3 8', 'M3 3v5h5M12 7v5l3 2'],
-		search: ['M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0z', 'm20 20-3.5-3.5'],
-		add: ['M12 5v14M5 12h14'],
-		remove: ['M5 12h14'],
-		back: ['M19 12H5M12 19l-7-7 7-7'],
-		close: ['M18 6 6 18M6 6l12 12'],
-		edit: ['M12 20h9', 'M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z'],
-		next: ['m9 6 6 6-6 6'],
-		expand: ['m6 9 6 6 6-6'],
-		previous: ['m15 18-6-6 6-6'],
-		check: ['M20 6 9 17l-5-5'],
 		swap: [
 			'M17 2l4 4-4 4',
 			'M3 11V9a3 3 0 0 1 3-3h15',
@@ -68,14 +79,6 @@
 			'M3 20a6 6 0 0 1 12 0',
 			'M16 5a3 3 0 0 1 0 6M21 20a6 6 0 0 0-4-5.6'
 		],
-		person: ['M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0z', 'M4 21a8 8 0 0 1 16 0'],
-		settings: [
-			'M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
-			'M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'
-		],
-		logout: ['M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4', 'm16 17 5-5-5-5M21 12H9'],
-		info: ['M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z', 'M12 11v6M12 7.5v.5'],
-		delete: ['M4 7h16M10 11v6M14 11v6', 'M6 7l1 13h10l1-13M9 7V4h6v3'],
 		image: [
 			'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z',
 			'M11 9a2 2 0 1 1-4 0 2 2 0 0 1 4 0z',
@@ -98,7 +101,7 @@
 		]
 	};
 
-	export type IconName = keyof typeof paths;
+	export type IconName = keyof typeof paths | keyof typeof library;
 </script>
 
 <script lang="ts">
@@ -116,7 +119,11 @@
 	stroke-linejoin="round"
 	aria-hidden="true"
 >
-	{#each paths[name] as d (d)}
-		<path {d} />
-	{/each}
+	{#if name in library}
+		<use href={`${iconsUrl}#${library[name as keyof typeof library]}`} />
+	{:else}
+		{#each paths[name as keyof typeof paths] as d (d)}
+			<path {d} />
+		{/each}
+	{/if}
 </svg>
