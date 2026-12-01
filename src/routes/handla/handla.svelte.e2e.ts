@@ -77,12 +77,24 @@ test('the week shopping list is made from the dishes and ticked off in the store
 	await page.getByRole('button', { name: 'Gör om listan från veckan' }).click();
 	await expect(page.getByRole('checkbox', { name: 'Kaffe' })).toBeVisible();
 	await expect(page.getByRole('checkbox', { name: 'Gul lök' })).toBeChecked();
-	// Without swiping, as with a mouse, an item written by hand is removed from its popup, last.
+	// Without swiping, as with a mouse, an item written by hand is deleted from its popup, last,
+	// after the dialog: Avbryt keeps it, Radera deletes it (android-ui #140).
 	await page.getByRole('button', { name: 'Mer om Te' }).click();
-	await page.getByRole('button', { name: 'Ta bort Te' }).click();
-	await expect(page.getByRole('checkbox', { name: 'Te' })).toHaveCount(0);
-	await page.locator('.kh-snackbar').getByRole('button', { name: 'Ångra' }).click();
+	await page.getByRole('button', { name: 'Radera Te' }).click();
+	const dialog = page.getByRole('dialog', { name: 'Radera Te?' });
+	await dialog.getByRole('button', { name: 'Avbryt' }).click();
 	await expect(page.getByRole('checkbox', { name: 'Te' })).toBeVisible();
+	await page.getByRole('button', { name: 'Mer om Te' }).click();
+	await page.getByRole('button', { name: 'Radera Te' }).click();
+	await dialog.getByRole('button', { name: 'Radera' }).click();
+	await expect(page.getByRole('checkbox', { name: 'Te' })).toHaveCount(0);
+	// After a Radera, Escape on the next one keeps it: the dialog's last answer is not reused.
+	await page.getByRole('button', { name: 'Mer om Kaffe' }).click();
+	await page.getByRole('button', { name: 'Radera Kaffe' }).click();
+	await expect(page.getByRole('dialog', { name: 'Radera Kaffe?' })).toBeVisible();
+	await page.keyboard.press('Escape');
+	await saved(page);
+	await expect(page.getByRole('checkbox', { name: 'Kaffe' })).toBeVisible();
 });
 
 test('an amount is changed by hand, and stays when the list is made again', async ({ page }) => {
@@ -187,7 +199,7 @@ async function swipe(page: Page, text: string, share: number, pause = 0) {
 	await swipeAt(page, box.x + box.width - 90, box.y + box.height / 2, -box.width * share, 0, pause);
 }
 
-test('any item is swiped away, and undo puts it back with its dishes', async ({ page }) => {
+test('any item is swiped to the left, and the dialog deletes it for good', async ({ page }) => {
 	await open(page, '/handla');
 	const item = page.getByRole('checkbox', { name: 'Till fiskgratäng' });
 	await expect(item).toBeVisible();
@@ -202,19 +214,18 @@ test('any item is swiped away, and undo puts it back with its dishes', async ({ 
 	await page.locator('.kh-snackbar').getByRole('button', { name: 'Ångra' }).click();
 	await expect(item).toBeVisible();
 
-	// A long one takes it away, and stays on Handla rather than going to the next view (#105).
+	// A long one asks first, and stays on Handla rather than going to the next view (#105).
+	// Avbryt keeps the item with its dishes; Radera deletes it for good (android-ui #140).
+	const dialog = page.getByRole('dialog', { name: 'Radera Till fiskgratäng?' });
 	await swipe(page, 'Till fiskgratäng', 0.7);
-	await expect(item).toHaveCount(0);
 	await expect(page).toHaveURL(/\/handla$/);
-	await page.locator('.kh-snackbar').getByRole('button', { name: 'Ångra' }).click();
+	await dialog.getByRole('button', { name: 'Avbryt' }).click();
 	await expect(item).toBeVisible();
-	await saved(page);
-	await reload(page);
 	await page.getByRole('button', { name: 'Till vilka rätter: Till fiskgratäng' }).click();
 	await expect(page.getByText('Fiskgratäng', { exact: true })).toBeVisible();
-
-	// From the popup too.
-	await page.getByRole('button', { name: 'Ta bort Till fiskgratäng' }).click();
+	await page.keyboard.press('Escape');
+	await swipe(page, 'Till fiskgratäng', 0.7);
+	await dialog.getByRole('button', { name: 'Radera' }).click();
 	await expect(item).toHaveCount(0);
 	await saved(page);
 	await reload(page);

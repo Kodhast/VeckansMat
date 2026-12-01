@@ -9,13 +9,10 @@ import {
 	keepShoppingItemAmount,
 	resetShoppingItemAmount,
 	resetShoppingItemText,
-	restoreShoppingItem,
 	setShoppingItemAmount,
 	setShoppingItemChecked,
 	setShoppingItemText,
-	takeSuggestedAmount,
-	type Line,
-	type RemovedItem
+	takeSuggestedAmount
 } from '#lib/server/db/shopping.ts';
 import {
 	listChanged,
@@ -56,44 +53,6 @@ function idOf(form: FormData): number {
 	const id = Number(form.get('id') || NaN);
 	if (!Number.isInteger(id)) error(400, 'Okänd vara');
 	return id;
-}
-
-/** The item to put back, as `remove` answered with it. */
-function removedOf(form: FormData): RemovedItem {
-	try {
-		const item = JSON.parse(String(form.get('item')));
-		const text = typeof item.text === 'string' ? item.text.trim().slice(0, 200) : '';
-		const textOrNull = (v: unknown) => (typeof v === 'string' ? v.slice(0, 200) : null);
-		// A hand item has no amount of Claude's to go back to (ADR 0027).
-		const amountEdited = item.amountEdited === true && item.origin !== 'hand';
-		const textBefore = item.origin === 'hand' ? null : textOrNull(item.textBefore)?.trim() || null;
-		if (
-			text &&
-			Number.isInteger(item.position) &&
-			['recipe', 'claude', 'hand'].includes(item.origin) &&
-			Array.isArray(item.lines)
-		) {
-			return {
-				text,
-				textBefore,
-				position: item.position,
-				amount: textOrNull(item.amount),
-				amountEdited,
-				amountBefore: amountEdited ? textOrNull(item.amountBefore) : null,
-				section: textOrNull(item.section),
-				origin: item.origin,
-				checked: item.checked === true,
-				lines: item.lines
-					.filter(
-						(l: Partial<Line>) => Number.isInteger(l?.recipeId) && Number.isInteger(l?.position)
-					)
-					.map(({ recipeId, position }: Line) => ({ recipeId, position }))
-			};
-		}
-	} catch {
-		// Not JSON.
-	}
-	error(400, 'Okänd vara');
 }
 
 export const actions: Actions = {
@@ -159,17 +118,11 @@ export const actions: Actions = {
 		await takeSuggestedAmount(env.DB, weekStart, idOf(form));
 		return { items: await getShoppingList(env.DB, weekStart) };
 	},
-	// Answers with what was removed too, which the page sends back to undo it.
+	// Removed for good: the page has asked first (android-ui #140).
 	remove: async ({ request }) => {
 		const form = await request.formData();
 		const weekStart = weekOf(form);
-		const removed = await deleteShoppingItem(env.DB, idOf(form));
-		return { items: await getShoppingList(env.DB, weekStart), removed };
-	},
-	restore: async ({ request }) => {
-		const form = await request.formData();
-		const weekStart = weekOf(form);
-		await restoreShoppingItem(env.DB, weekStart, removedOf(form));
+		await deleteShoppingItem(env.DB, idOf(form));
 		return { items: await getShoppingList(env.DB, weekStart) };
 	}
 };
