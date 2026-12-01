@@ -1,6 +1,14 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { beforeNavigate, goto, invalidate, invalidateAll, preloadData } from '$app/navigation';
+	import {
+		afterNavigate,
+		beforeNavigate,
+		goto,
+		invalidate,
+		invalidateAll,
+		onNavigate,
+		preloadData
+	} from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { sendIdentity } from '#lib/account.ts';
@@ -12,6 +20,7 @@
 	import favicon from '#lib/assets/favicon.svg';
 	import Icon from '#lib/Icon.svelte';
 	import Snackbar from '#lib/Snackbar.svelte';
+	import { noteArrival, transitionType } from '#lib/subview.ts';
 	import { neighbour, swipeNav, type Direction } from '#lib/swipe.ts';
 	import { provideToolbarAction } from '#lib/toolbar.svelte.ts';
 	import { swedishToday } from '#lib/weeks.ts';
@@ -70,6 +79,25 @@
 			location.href = to.url.href;
 		}
 	});
+
+	// Inställningar and Om slide in over the main views and out again, as in the other Kodhäst apps.
+	// Every other move changes the view at once, as does a browser without view transitions.
+	onNavigate((navigation) => {
+		const type = transitionType(navigation.from?.url.pathname, navigation.to?.url.pathname);
+		if (!type || !document.startViewTransition) return;
+		return new Promise<void>((done) => {
+			document.startViewTransition({
+				update: async () => {
+					done();
+					await navigation.complete;
+				},
+				types: [type]
+			});
+		});
+	});
+
+	// The back arrow of Inställningar and Om goes back in the history only when it leads into the app.
+	afterNavigate(({ from }) => noteArrival(from));
 
 	// A phone keeps the app open for days. When it comes back on another day, the week to show
 	// may have changed, so the page loads again before anything is written to the old one.
