@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { version } from '$app/env';
 	import { resolve } from '$app/paths';
+	import { appUpdate } from '#lib/appUpdate.svelte.ts';
 	import Icon from '#lib/Icon.svelte';
 	import KodhastMark from '#lib/KodhastMark.svelte';
 
@@ -27,6 +28,20 @@
 		<span class="meta">Version {version}</span>
 		<p>Veckomeny och inköpslista för hushållet.</p>
 	</section>
+
+	<!-- A newer version than this page, as android-ui's AboutCard; Ladda om is the web's Hämta. -->
+	{#if appUpdate.version}
+		<section class="kh-card links" aria-label="Ny version">
+			<div class="kh-row">
+				<span class="kh-row__text">
+					<span class="kh-row__title">Ny version {appUpdate.version} finns</span>
+				</span>
+				<button class="kh-btn kh-btn--text" type="button" onclick={() => location.reload()}>
+					Ladda om
+				</button>
+			</div>
+		</section>
+	{/if}
 
 	<section class="kh-card links">
 		<!-- eslint-disable svelte/no-navigation-without-resolve -- pages outside the app -->

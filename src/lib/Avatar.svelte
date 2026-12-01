@@ -1,62 +1,46 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import Icon from './Icon.svelte';
 
-	// The logged-in account as in Google's apps: its Google picture, else the first letter of its
-	// name, else a figure when nobody is known, as without Access.
-	let { large = false }: { large?: boolean } = $props();
-
+	// The logged-in account as in web-ui's kh-avatar (android-ui's AccountAvatar): two initials on
+	// primaryContainer ("Anna Berg" is AB, "Mats" is M) with its Google picture on top. Larger than
+	// the one in the header, for the account card in Inställningar.
 	let account = $derived(page.data.account);
 	let src = $derived(
 		account?.picture ? `/konto/bild?v=${encodeURIComponent(account.picture)}` : null
 	);
-	let letter = $derived((account?.name || account?.email || '').charAt(0).toUpperCase());
-	// A picture that does not load gives way to the letter, until there is a new one.
+	let letters = $derived(initials(account?.name || account?.email || ''));
+	// A picture that does not load gives way to the letters, until there is a new one.
 	let failed = $state<string | null>(null);
+
+	/** The first letter of the first and of the last word, as web-ui's account menu. */
+	function initials(name: string): string {
+		const words = name
+			.trim()
+			.split(/\s+/)
+			.filter((word) => /\p{L}/u.test(word));
+		return (words.length > 1 ? [words[0], words.at(-1)!] : words.slice(0, 1))
+			.map((word) => word.match(/\p{L}/u)![0].toUpperCase())
+			.join('');
+	}
 </script>
 
-{#if src && failed !== src}
-	<img class:large {src} alt="" onerror={() => (failed = src)} />
-{:else}
-	<span class:large aria-hidden="true">
-		{#if letter}{letter}{:else}<Icon name="person" />{/if}
+<span class="kh-avatar">
+	<span class="kh-avatar__circle" aria-hidden="true">
+		{letters}
+		{#if src && failed !== src}
+			<img {src} alt="" referrerpolicy="no-referrer" onerror={() => (failed = src)} />
+		{/if}
 	</span>
-{/if}
+</span>
 
 <style>
-	img,
-	span {
-		flex: none;
-		width: 2.125rem;
-		height: 2.125rem;
-		border-radius: 50%;
+	.kh-avatar,
+	.kh-avatar__circle {
+		inline-size: 4.5rem;
+		block-size: 4.5rem;
 	}
 
-	.large {
-		width: 4.5rem;
-		height: 4.5rem;
-	}
-
-	img {
-		object-fit: cover;
-	}
-
-	span {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		background: var(--kh-primary);
-		color: var(--kh-on-primary);
-		font-size: 0.9375rem;
-		font-weight: 600;
-	}
-
-	span.large {
+	.kh-avatar__circle {
 		font-size: 1.75rem;
-	}
-
-	span :global(svg) {
-		width: 1.25rem;
-		height: 1.25rem;
 	}
 </style>

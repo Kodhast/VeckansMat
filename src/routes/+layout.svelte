@@ -2,12 +2,13 @@
 	import { onMount } from 'svelte';
 	import { beforeNavigate, goto, invalidate, invalidateAll, preloadData } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { page, updated } from '$app/state';
+	import { page } from '$app/state';
 	import { sendIdentity } from '#lib/account.ts';
 	import '@kodhast/web-ui/tokens.css';
 	import '@kodhast/web-ui/kh.css';
 	import '#lib/tema.css';
 	import '#lib/app.css';
+	import { appUpdate, listenForUpdate } from '#lib/appUpdate.svelte.ts';
 	import favicon from '#lib/assets/favicon.svg';
 	import Icon from '#lib/Icon.svelte';
 	import Snackbar from '#lib/Snackbar.svelte';
@@ -57,10 +58,15 @@
 		import('@kodhast/web-ui/kh.js').then(() => (document.documentElement.dataset.ready = ''));
 	});
 
+	// web-ui's account menu asks version.json and announces a newer version (`kh-update`), once per
+	// version; the snackbar and the row in Om read it from appUpdate.
+	onMount(listenForUpdate);
+
 	// After a release, the next navigation loads the new version in full instead
-	// of mixing old and new code in a tab that stayed open.
+	// of mixing old and new code in a tab that stayed open. Om is the exception: it is where the row
+	// with Ladda om is, so it opens in place and says what is new.
 	beforeNavigate(({ willUnload, to }) => {
-		if (updated.current && !willUnload && to?.url) {
+		if (appUpdate.version && !willUnload && to?.url && to.url.pathname !== resolve('/om')) {
 			location.href = to.url.href;
 		}
 	});
@@ -122,10 +128,10 @@
 		</kh-toolbar>
 	{/if}
 </div>
-{#if updated.current}
+{#if appUpdate.version}
 	<div class="new-version">
 		<Snackbar
-			text="Ny version finns"
+			text="Ny version {appUpdate.version} finns"
 			action="Ladda om"
 			duration={0}
 			onclose={() => location.reload()}
@@ -134,7 +140,7 @@
 {/if}
 
 <style>
-	/* "Ny version finns" steps aside while another snackbar, such as Ångra, shows, and comes back
+	/* "Ny version X finns" steps aside while another snackbar, such as Ångra, shows, and comes back
 	   after it. */
 	:global(body:has(.kh-snackbar-host:not(.new-version *))) .new-version {
 		display: none;

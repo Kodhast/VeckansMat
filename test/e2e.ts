@@ -106,8 +106,8 @@ export async function holdAndDrag(
 /** The account button in the header, which opens the account menu (#174). */
 export const accountButton = (page: Page) => page.getByRole('button', { name: /^Konto/ });
 
-/** Goes to a page in the account menu, as Inställningar or Om appen. */
-export async function fromAccountMenu(page: Page, item: 'Inställningar' | 'Om appen') {
+/** Goes to a page in the account menu, as Inställningar or Om Veckans mat. */
+export async function fromAccountMenu(page: Page, item: 'Inställningar' | 'Om Veckans mat') {
 	await accountButton(page).click();
 	await page.getByRole('menuitem', { name: item }).click();
 }

@@ -17,7 +17,7 @@ export default defineConfig({
 				config: 'wrangler.sveltekit.jsonc',
 				platformProxy: { configPath: 'wrangler.jsonc' }
 			}),
-			// Shown in the app and /api/health; a new name also tells open tabs to reload.
+			// Shown in the app and /api/health; the app's own version.json (static/) tells open tabs to reload, see appUpdate.svelte.ts.
 			version: { name: pkg.version }
 		})
 	],

@@ -1,6 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { assertSinglePrimaryAction } from '@kodhast/web-ui/prov.js';
-import { fromAccountMenu, open } from '../../test/e2e';
+import { accountButton, fromAccountMenu, open } from '../../test/e2e';
 import pkg from '../../package.json' with { type: 'json' };
 
 // D-3: högst en primär handling (fylld knapp eller huvudknappen) synlig när varje prov är klart.
@@ -44,9 +44,9 @@ test('the header shows the version after the name', async ({ page }) => {
 	await expect(page.locator('.kh-header__version')).toBeVisible();
 });
 
-test('Om appen has the version and signs the app as a Kodhäst app', async ({ page }) => {
+test('Om Veckans mat has the version and signs the app as a Kodhäst app', async ({ page }) => {
 	await open(page, '/');
-	await fromAccountMenu(page, 'Om appen');
+	await fromAccountMenu(page, 'Om Veckans mat');
 	await expect(page).toHaveURL('/om');
 	const main = page.getByRole('main');
 	await expect(main).toContainText(`Version ${pkg.version}`);
@@ -80,18 +80,52 @@ test('a folding card heading has no dots', async ({ page }) => {
 	expect(dots).toBe('none');
 });
 
-test('a new version offers a reload that loads it', async ({ page }) => {
-	await open(page, '/');
-	await page.route('**/_app/version.json', (route) =>
-		route.fulfill({ json: { version: '99.0.0' } })
-	);
+/** Answers the question to version.json before the page asks it (at most once an hour). */
+async function newerVersion(page: Page, version = '99.0.0') {
+	await page.route('**/version.json', (route) => route.fulfill({ json: { version } }));
+}
 
-	// SvelteKit checks for a new version when the window gains focus.
-	await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-	await expect(page.getByText('Ny version finns')).toBeVisible();
+test('a new version offers a reload that loads it, with its number', async ({ page }) => {
+	await newerVersion(page);
+	await open(page, '/');
+	await expect(page.getByRole('status')).toContainText('Ny version 99.0.0 finns');
+	// The dot after the version in the header, and the line under Om in the menu.
+	await expect(page.locator('.kh-header__version')).toHaveAttribute('data-update', '');
+	await accountButton(page).click();
+	await expect(page.getByRole('menuitem', { name: 'Om Veckans mat' })).toContainText(
+		'Ny version 99.0.0 finns'
+	);
+	await page.keyboard.press('Escape');
 
 	const reload = page.waitForEvent('load');
 	await page.getByRole('button', { name: 'Ladda om' }).click();
+	await reload;
+});
+
+test('without a newer version nothing is said', async ({ page }) => {
+	const asked = page.waitForResponse('**/version.json');
+	await open(page, '/');
+	// The file says the version the app carries.
+	expect(await (await asked).json()).toEqual({ version: pkg.version });
+	await expect(page.getByText(/Ny version/)).toHaveCount(0);
+	await expect(page.locator('.kh-header__version')).not.toHaveAttribute('data-update', '');
+	await accountButton(page).click();
+	await expect(page.getByRole('menuitem', { name: 'Om Veckans mat' })).not.toContainText(
+		'Ny version'
+	);
+});
+
+test('Om has a row with Ladda om when a newer version is out', async ({ page }) => {
+	await newerVersion(page, '99.1.0');
+	await open(page, '/');
+	// The menu announces it when it has asked; Om, with no header of its own, reads what it found.
+	await expect(page.getByRole('status')).toContainText('Ny version 99.1.0 finns');
+	await fromAccountMenu(page, 'Om Veckans mat');
+	await expect(page).toHaveURL('/om');
+	const row = page.getByRole('region', { name: 'Ny version' });
+	await expect(row).toContainText('Ny version 99.1.0 finns');
+	const reload = page.waitForEvent('load');
+	await row.getByRole('button', { name: 'Ladda om' }).click();
 	await reload;
 });
 
@@ -115,12 +149,9 @@ test('the app loads again when it comes back on another day', async ({ page }) =
 });
 
 test("a new version steps aside while web-ui's snackbar shows", async ({ page }) => {
+	await newerVersion(page);
 	await open(page, '/');
-	await page.route('**/_app/version.json', (route) =>
-		route.fulfill({ json: { version: '99.0.0' } })
-	);
-	await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-	const notice = page.getByText('Ny version finns');
+	const notice = page.getByRole('status').getByText('Ny version 99.0.0 finns');
 	await expect(notice).toBeVisible();
 
 	// As the undo after a dish is swapped on Veckan.
