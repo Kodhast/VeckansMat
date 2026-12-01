@@ -26,6 +26,10 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      # test/migrations-unchanged.spec.ts compares the migrations with main.
+      # The PR's base commit, not main's tip: the merge commit was built on it, so a migration main
+      # gets meanwhile cannot look deleted.
+      - run: git fetch -q --depth=1 origin ${{ github.event.pull_request.base.sha || 'main' }}:refs/remotes/origin/main
       - run: npm run verify
 
   e2e:
