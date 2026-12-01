@@ -26,6 +26,8 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      # test/migrations-unchanged.spec.ts compares the migrations with main.
+      - run: git fetch -q --depth=1 origin main:refs/remotes/origin/main
       - run: npm run verify
 
   e2e:
