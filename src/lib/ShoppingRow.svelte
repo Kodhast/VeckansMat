@@ -1,9 +1,9 @@
 <script lang="ts">
 	import Icon from './Icon.svelte';
 
-	// An item on the shopping list (web-ui's kh-check-row in a kh-swipe, as CheckRow and SwipeToHide
-	// in android-ui): tick it off, see which dishes it is for, or swipe it away to the left, which
-	// the snackbar can undo (android-ui #118); Ta bort also stands last in the row's popup. The
+	// An item on the shopping list (web-ui's kh-check-row in a kh-swipe, as CheckRow and SwipeToDelete
+	// in android-ui): tick it off, see which dishes it is for, or swipe it to the left to delete it,
+	// which the page asks about first (android-ui #118, #140); Radera also stands last in the row's popup. The
 	// amount is a button of its own, which opens the sheet to change it (#163); Ändra in the popup
 	// opens the same sheet at the item's text (#208).
 	let {
@@ -74,7 +74,7 @@
 </script>
 
 <li>
-	<kh-swipe bind:this={swipe} label="Ta bort" tone="hide">
+	<kh-swipe bind:this={swipe} label="Radera">
 		<div class={['line', checked && 'checked']}>
 			<label class="kh-row kh-check-row kh-check-row--plain">
 				<span class="kh-row__leading">
@@ -95,7 +95,7 @@
 					{#if question}<span class="kh-row__subtitle question">{question}</span>{/if}
 				</span>
 			</label>
-			<!-- On every row, with Ta bort last, since a mouse cannot swipe (android-ui #118). -->
+			<!-- On every row, with Radera last, since a mouse cannot swipe (android-ui #118). -->
 			<button
 				bind:this={infoButton}
 				type="button"
@@ -114,8 +114,8 @@
 				<button type="button" class="action" aria-label="Ändra {text}" onclick={edit}>
 					<Icon name="edit" />Ändra
 				</button>
-				<button type="button" class="action" aria-label="Ta bort {text}" onclick={remove}>
-					<Icon name="delete" />Ta bort
+				<button type="button" class="action" aria-label="Radera {text}" onclick={remove}>
+					<Icon name="delete" />Radera
 				</button>
 			</div>
 			<button

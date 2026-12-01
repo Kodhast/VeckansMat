@@ -3,6 +3,10 @@
 Det hushållet märker, en rad per ändring. Versionen höjs i PR:en som gör ändringen
 (se `.claude/skills/release/SKILL.md`).
 
+## 0.25.0
+
+- Handla: ett svep åt vänster på en vara, eller Radera sist i varans ruta, frågar först och raderar sedan för gott. Svepet är rött med papperskorgen, som Radera i de andra Kodhäst-apparna (Kodhast/android-ui#140). Ångra efter borttagning finns inte längre, och ordet Ta bort är bytt mot Radera. web-ui 3.7.0 → 3.8.0.
+
 ## 0.24.0
 
 - Röstningen på rätter (#215): ett litet ansikte längst ut på raden öppnar en meny med tre ansikten – glad för Ny favorit, rak mun för Ok och sur för Aldrig mer. Utan röst syns bara två prickar. Tryck på det valda ansiktet tar bort rösten. Samma röstknapp som i de andra Kodhäst-apparna (web-ui 3.6.0 → 3.7.0). Rätter visar ansiktet i stället för tummen, och rättens sida har knappen med rösten utskriven bredvid.
