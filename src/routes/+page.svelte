@@ -90,7 +90,7 @@
 	// The question before a week that has a menu is suggested again.
 	let asking = $state(false);
 	// Votes just tapped, per dish, before the server has answered.
-	let pendingVotes = $state<Record<number, Vote>>({});
+	let pendingVotes = $state<Record<number, Vote | null>>({});
 	// The day in Sweden, as the server saw it and then as the phone sees it once the page is up.
 	let phoneToday = $state<string | null>(null);
 	$effect(() => {
@@ -308,11 +308,11 @@
 	// One vote is sent at a time, so the last tap is the one saved.
 	let sendingVote: Promise<unknown> = Promise.resolve();
 
-	function vote(recipeId: number, value: Vote) {
+	function vote(recipeId: number, value: Vote | null) {
 		pendingVotes[recipeId] = value;
 		const weekStart = week.weekStart;
 		sendingVote = sendingVote.then(async () => {
-			await post('vote', { weekStart, recipeId, vote: value });
+			await post('vote', { weekStart, recipeId, vote: value ?? '' });
 			// A newer tap stays until its own answer comes.
 			if (pendingVotes[recipeId] === value) delete pendingVotes[recipeId];
 		});
@@ -418,7 +418,8 @@
 			{busy}
 			onedit={() => edit(weekday, meal)}
 			onswap={() => swap(weekday, meal)}
-			vote={votable && (pendingVotes[votable.recipeId!] ?? votable.vote)}
+			vote={votable &&
+				(votable.recipeId! in pendingVotes ? pendingVotes[votable.recipeId!] : votable.vote)}
 			onvote={votable ? (v) => vote(votable.recipeId!, v) : undefined}
 			offer={saved?.offer}
 			onoffer={() => (showingOffers = true)}

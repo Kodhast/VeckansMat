@@ -7,6 +7,7 @@
 	import FoldCard from '#lib/FoldCard.svelte';
 	import Icon from '#lib/Icon.svelte';
 	import Snackbar from '#lib/Snackbar.svelte';
+	import VoteMark from '#lib/VoteMark.svelte';
 	import { useToolbarAction } from '#lib/toolbar.svelte.ts';
 	import { recipeUrl } from '#lib/links.ts';
 	import { nameKey } from '#lib/names.ts';
@@ -195,18 +196,10 @@
 							<a class="kh-row" href={resolve('/ratter/[id]', { id: String(recipe.id) })}>
 								<span class="kh-row__text">
 									<span class="kh-row__title">
-										{recipe.name}{#if recipe.vote === 'favorit'}<span
+										{recipe.name}{#if recipe.vote === 'favorit' || recipe.vote === 'aldrig'}<span
 												class="vote"
-												role="img"
-												aria-label="Favorit"
 											>
-												<Icon name="thumbUp" />
-											</span>{:else if recipe.vote === 'aldrig'}<span
-												class="vote never"
-												role="img"
-												aria-label="Aldrig mer"
-											>
-												<Icon name="thumbUp" />
+												<VoteMark vote={recipe.vote} />
 											</span>{/if}
 									</span>
 									<span class="kh-row__subtitle meta">{eatenText(recipe)}</span>
@@ -262,21 +255,6 @@
 
 	.vote {
 		margin-left: 0.25rem;
-		vertical-align: -0.125rem;
-		color: var(--kh-primary);
-	}
-
-	.vote :global(svg) {
-		width: 1rem;
-		height: 1rem;
-	}
-
-	.never {
-		color: var(--kh-on-surface-variant);
-	}
-
-	.never :global(svg) {
-		transform: scaleY(-1);
 	}
 
 	.meta {

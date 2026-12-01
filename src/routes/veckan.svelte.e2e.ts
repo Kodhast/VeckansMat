@@ -322,7 +322,7 @@ test('Claude suggests the week, and a day is swapped with one tap', async ({ pag
 	await expect(dialog).not.toHaveAttribute('open');
 });
 
-test('a new dish is voted on with one button, and Aldrig mer is never suggested', async ({
+test('a new dish is voted on with a face from a small menu, and Aldrig mer is never suggested', async ({
 	page
 }) => {
 	// Saturday in the week Veckan shows, on the phone, so the days before have passed.
@@ -332,25 +332,43 @@ test('a new dish is voted on with one button, and Aldrig mer is never suggested'
 	// Enter goes on to the next day, which Escape closes.
 	for (const [day, dish] of [
 		['måndag', 'Linssoppa'],
-		['torsdag', 'Shakshuka'],
+		['torsdag', 'Bönchili'],
+		['fredag', 'Shakshuka'],
 		['söndag', 'Pho']
 	]) {
 		await writeDay(page, day, dish);
 		await page.keyboard.press('Escape');
 	}
 
-	// Only a new dish on a day that has passed: not one eaten before, nor one still to come.
-	const vote = (dish: string) => page.locator(`button[aria-label^="Röst på ${dish}:"]`);
+	// Only a new dish from yesterday or today: not one eaten before, nor one still to come, nor
+	// one from two days back, whose question is gone (#215).
+	const vote = (dish: string) => page.locator(`button.kh-vote[aria-label*="${dish}"]`);
+	const menu = (dish: string) => page.getByRole('menu', { name: `Röst på ${dish}` });
 	await expect(vote('Linssoppa')).toHaveCount(0);
 	await expect(vote('Pho')).toHaveCount(0);
-	await expect(page.getByRole('button', { name: 'Byt Middag torsdag' })).toHaveCount(0);
+	await expect(vote('Bönchili')).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Byt Middag fredag' })).toHaveCount(0);
 
-	// Each tap takes the next vote, saved without loading the page.
+	// A tap opens the menu, and a tap outside closes it without a vote.
+	await expect(vote('Shakshuka')).toHaveAttribute('aria-label', 'Hur var Shakshuka?');
+	await expect(vote('Shakshuka')).toHaveAttribute('data-vote', '');
+	await vote('Shakshuka').click();
+	await expect(menu('Shakshuka')).toBeVisible();
+	await page.getByRole('heading', { level: 1 }).click();
+	await expect(menu('Shakshuka')).toBeHidden();
+	await expect(vote('Shakshuka')).toHaveAttribute('aria-label', 'Hur var Shakshuka?');
+
+	// Each face is a vote, saved without loading the page.
 	const loads = countLoads(page);
-	await expect(vote('Shakshuka')).toHaveText('Hur var den?');
-	for (const label of ['Ny favorit', 'Ok', 'Aldrig mer']) {
+	for (const [label, face] of [
+		['Ny favorit', 'up'],
+		['Ok', 'neutral'],
+		['Aldrig mer', 'down']
+	]) {
 		await vote('Shakshuka').click();
-		await expect(vote('Shakshuka')).toHaveText(label);
+		await menu('Shakshuka').getByRole('menuitemradio', { name: label }).click();
+		await expect(menu('Shakshuka')).toBeHidden();
+		await expect(vote('Shakshuka')).toHaveAttribute('data-vote', face);
 		await expect(vote('Shakshuka')).toHaveAttribute(
 			'aria-label',
 			`Röst på Shakshuka: ${label}. Tryck för att ändra.`
@@ -359,22 +377,44 @@ test('a new dish is voted on with one button, and Aldrig mer is never suggested'
 	await saved(page);
 	expect(loads()).toBe(0);
 	await reload(page);
-	await expect(vote('Shakshuka')).toHaveText('Aldrig mer');
+	await expect(vote('Shakshuka')).toHaveAttribute('data-vote', 'down');
+	await vote('Shakshuka').click();
+	await expect(
+		menu('Shakshuka').getByRole('menuitemradio', { name: 'Aldrig mer' })
+	).toHaveAttribute('aria-checked', 'true');
+	await page.keyboard.press('Escape');
 
 	// Rätter marks it, and the dish page shows the same vote and changes it.
 	await open(page, '/ratter');
 	const dish = page.locator('a.kh-row', { hasText: 'Shakshuka' });
 	await expect(dish.getByRole('img', { name: 'Aldrig mer' })).toBeVisible();
 	await dish.click();
-	await expect(vote('Shakshuka')).toHaveText('Aldrig mer');
+	const word = page.locator('.vote-label');
+	await expect(word).toHaveText('Aldrig mer');
 	await vote('Shakshuka').click();
-	await expect(vote('Shakshuka')).toHaveText('Ny favorit');
+	await menu('Shakshuka').getByRole('menuitemradio', { name: 'Ny favorit' }).click();
+	await expect(word).toHaveText('Ny favorit');
 	await saved(page);
 	await reload(page);
-	await expect(vote('Shakshuka')).toHaveText('Ny favorit');
+	await expect(word).toHaveText('Ny favorit');
+
+	// A tap on the chosen face takes the vote away, which counts as ok.
 	await vote('Shakshuka').click();
+	await menu('Shakshuka').getByRole('menuitemradio', { name: 'Ny favorit' }).click();
+	await expect(word).toHaveText('Hur var den?');
+	await expect(vote('Shakshuka')).toHaveAttribute('data-vote', '');
+	await saved(page);
+	await reload(page);
+	await expect(word).toHaveText('Hur var den?');
 	await vote('Shakshuka').click();
-	await expect(vote('Shakshuka')).toHaveText('Aldrig mer');
+	await menu('Shakshuka').getByRole('menuitemradio', { name: 'Aldrig mer' }).click();
+	await expect(word).toHaveText('Aldrig mer');
+	await saved(page);
+
+	// The dish from two days back is still voted on on its own page.
+	await open(page, '/ratter');
+	await page.locator('a.kh-row', { hasText: 'Bönchili' }).click();
+	await expect(vote('Bönchili')).toHaveAttribute('aria-label', 'Hur var Bönchili?');
 
 	// Claude's stand-in chooses it for Monday, and the app takes the next dish instead.
 	await open(page, '/');
@@ -382,6 +422,24 @@ test('a new dish is voted on with one button, and Aldrig mer is never suggested'
 	await page.locator('dialog.kh-dialog').getByRole('button', { name: 'Hela veckan' }).click();
 	await expect(page.getByRole('button', { name: 'Middag måndag: Pytt i panna' })).toBeVisible();
 	await expect(page.getByRole('button', { name: /Shakshuka/ })).toHaveCount(0);
+});
+
+test('the vote on a checked-off dish leaves its name alone (#215)', async ({ page }) => {
+	const { weekStart } = shownWeek(null, swedishToday());
+	await page.clock.setFixedTime(new Date(`${weekStart}T12:00:00+01:00`).getTime() + 5 * DAY);
+	await open(page, '/');
+	const name = 'Långkokt högrevsgryta med rotselleri och pepparrot';
+	await writeDay(page, 'lördag', name);
+	await page.keyboard.press('Escape');
+	await page.getByRole('button', { name: `Bocka av ${name} (middag lördag)` }).click();
+	await saved(page);
+
+	const line = page.locator('.menu-line[data-slot]', { hasText: name });
+	const button = line.locator('button.kh-vote');
+	await expect(button).toBeVisible();
+	const text = (await line.locator('.dish').boundingBox())!;
+	const vote = (await button.boundingBox())!;
+	expect(text.x + text.width).toBeLessThanOrEqual(vote.x);
 });
 
 test('a dish is checked off as eaten, and the check taken back (#212)', async ({ page }) => {

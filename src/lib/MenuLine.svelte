@@ -6,7 +6,7 @@
 	import { isDish, MEAL_LABELS, type Vote } from './recipes.ts';
 
 	// A dinner or a lunch on the menu, which opens for writing when tapped. Claude's dishes have a
-	// button that swaps them, and a new dish on a day that has passed one to vote on it instead.
+	// button that swaps them, and a new dish that was just eaten a face to vote on it instead (#215).
 	// A dish chosen for an offer shows its price tag instead of why, which opens the offers.
 	// A dish that can be cooked has a pot at the end of its line, which opens it in Laga (#174).
 	// A ring before the dish checks it off as eaten, and a dish held still for a moment can be
@@ -51,7 +51,7 @@
 		onswap: () => void;
 		vote?: Vote | null;
 		/** Given when the household may vote on the dish. */
-		onvote?: (vote: Vote) => void;
+		onvote?: (vote: Vote | null) => void;
 		/** The offer the dish was chosen for. */
 		offer?: ChosenOffer | null;
 		onoffer?: () => void;
@@ -124,7 +124,7 @@
 		{/if}
 	</div>
 	{#if onvote}
-		<div class="vote"><VoteButton name={text} {vote} {onvote} /></div>
+		<VoteButton name={text} {vote} {onvote} />
 	{:else if swapping}
 		<span class="swap waiting" role="status" aria-label="Byter {name}">
 			<kh-dots bouncing></kh-dots>
@@ -306,11 +306,6 @@
 		flex-shrink: 0;
 		margin-top: 0.125rem;
 		color: var(--kh-on-surface-variant);
-	}
-
-	.vote {
-		flex-shrink: 0;
-		align-self: center;
 	}
 
 	/* The pot in the theme's colour, as the days' names on the paper. */

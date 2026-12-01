@@ -94,9 +94,15 @@ describe('voting on a line', () => {
 		done: false
 	});
 
-	it('is for a new dish on a day that has passed, in an old week too', () => {
+	it('is for a new dish the day after its day, also over the turn of the week', () => {
 		expect(canVote(row(2), '2030-03-04', '2030-03-06')).toBe(true);
-		expect(canVote(row(7), '2030-03-04', '2030-04-01')).toBe(true);
+		expect(canVote(row(7), '2030-03-04', '2030-03-11')).toBe(true);
+	});
+
+	it('is gone two days after the dish, checked off or not (#215)', () => {
+		expect(canVote(row(1), '2030-03-04', '2030-03-06')).toBe(false);
+		expect(canVote({ ...row(1), done: true }, '2030-03-04', '2030-03-06')).toBe(false);
+		expect(canVote(row(7), '2030-03-04', '2030-04-01')).toBe(false);
 	});
 
 	it('is not for today or a day to come', () => {
@@ -110,8 +116,8 @@ describe('voting on a line', () => {
 	});
 
 	it('is not for a dish eaten a week before, nor a line that is no dish', () => {
-		expect(canVote(row(1, false), '2030-03-04', '2030-03-06')).toBe(false);
-		expect(canVote(row(1, false, null), '2030-03-04', '2030-03-06')).toBe(false);
+		expect(canVote(row(2, false), '2030-03-04', '2030-03-06')).toBe(false);
+		expect(canVote(row(2, true, null), '2030-03-04', '2030-03-06')).toBe(false);
 	});
 });
 

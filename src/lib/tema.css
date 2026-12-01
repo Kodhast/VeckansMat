@@ -60,6 +60,11 @@
 	--kh-toolbar: #2d2a24;
 	--kh-on-toolbar: #f3ede3;
 	--kh-surface-container-high: #ffffff;
+	/* The vote's faces (ADR 0029): a quiet green and red, the middle one in the theme's colour. */
+	--kh-vote-up: #1e6b3d;
+	--kh-vote-up-container: #d6ecdc;
+	--kh-vote-down: #9c2b23;
+	--kh-vote-down-container: #f7dcd9;
 
 	--kh-depth-highlight: rgb(255 255 255 / 0.3);
 	--kh-depth-sheen: rgb(255 255 255 / 0.12);
@@ -101,6 +106,10 @@
 		--kh-toolbar: #353534;
 		--kh-on-toolbar: #e5e4e2;
 		--kh-surface-container-high: #2a2a29;
+		--kh-vote-up: #a3dbb4;
+		--kh-vote-up-container: #1d3a28;
+		--kh-vote-down: #f4bcb7;
+		--kh-vote-down-container: #4a2321;
 
 		--kh-depth-highlight: rgb(255 255 255 / 0.12);
 		--kh-depth-sheen: rgb(255 255 255 / 0.06);
