@@ -108,7 +108,7 @@ test.describe('without a Google picture', () => {
 		await expect(account(page)).toHaveClass(/\bkh-avatar--online\b/);
 		// The name is saved and the page's data loaded again only after the page has loaded; offline
 		// before then, the name never comes, or the data cannot load (#225).
-		await expect(account(page)).toHaveAccessibleName('Konto, Sam Exempel');
+		await expect(page.locator('kh-account-menu')).toHaveAttribute('name', 'Sam Exempel');
 		await context.setOffline(true);
 		await expect(account(page)).toHaveClass(/\bkh-avatar--offline\b/);
 		await expect(account(page)).toHaveAccessibleName('Konto och inställningar, ingen anslutning');
