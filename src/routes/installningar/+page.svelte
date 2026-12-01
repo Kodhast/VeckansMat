@@ -3,6 +3,7 @@
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import Avatar from '#lib/Avatar.svelte';
+	import BackButton from '#lib/BackButton.svelte';
 	import Icon from '#lib/Icon.svelte';
 	import Initial from '#lib/Initial.svelte';
 	import OffersSheet from '#lib/OffersSheet.svelte';
@@ -137,9 +138,7 @@
 </svelte:head>
 
 <header class="kh-topbar">
-	<a class="kh-icon-btn kh-icon-btn--tonal" href={resolve('/')} aria-label="Tillbaka">
-		<Icon name="back" />
-	</a>
+	<BackButton />
 	<h1 class="kh-topbar__title"><kh-dots></kh-dots><span>Inställningar</span></h1>
 </header>
 
@@ -151,15 +150,6 @@
 			{#if name}<strong>{name}</strong>{/if}
 			<span class="supporting">{email}</span>
 			<span class="supporting">Inloggad med Google</span>
-			<!-- eslint-disable svelte/no-navigation-without-resolve -- Access logs out, not the app, so the app is left in full -->
-			<a
-				class="kh-btn kh-btn--outlined kh-btn--compact"
-				href="/cdn-cgi/access/logout"
-				data-sveltekit-reload
-			>
-				Logga ut
-			</a>
-			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 		</section>
 	{/if}
 
@@ -412,10 +402,6 @@
 
 	.account strong {
 		font: var(--kh-type-section-title);
-	}
-
-	.account .kh-btn {
-		margin-top: var(--kh-space-m);
 	}
 
 	/* The rows go almost to the card's edge, as in android-ui's settings. */

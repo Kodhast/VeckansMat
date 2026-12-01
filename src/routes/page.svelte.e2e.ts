@@ -48,6 +48,7 @@ test('Om Veckans mat has the version and signs the app as a Kodhäst app', async
 	await open(page, '/');
 	await fromAccountMenu(page, 'Om Veckans mat');
 	await expect(page).toHaveURL('/om');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Om Veckans mat');
 	const main = page.getByRole('main');
 	await expect(main).toContainText(`Version ${pkg.version}`);
 	await expect(main).toContainText('En kodhäst-app');
@@ -55,6 +56,25 @@ test('Om Veckans mat has the version and signs the app as a Kodhäst app', async
 	await expect(main.locator('.signature svg')).toHaveAttribute('aria-hidden', 'true');
 	await page.getByRole('link', { name: 'Tillbaka' }).click();
 	await expect(page).toHaveURL('/');
+});
+
+test('the back arrow of Om goes back in the history, or to Veckan without a new step', async ({
+	page
+}) => {
+	await open(page, '/handla');
+	await fromAccountMenu(page, 'Om Veckans mat');
+	await expect(page).toHaveURL('/om');
+	const steps = await page.evaluate(() => history.length);
+	await page.getByRole('link', { name: 'Tillbaka' }).click();
+	await expect(page).toHaveURL('/handla');
+	expect(await page.evaluate(() => history.length)).toBe(steps);
+
+	// Opened by itself, there is nothing to go back to: Veckan replaces the view.
+	await open(page, '/om');
+	const alone = await page.evaluate(() => history.length);
+	await page.getByRole('link', { name: 'Tillbaka' }).click();
+	await expect(page).toHaveURL('/');
+	expect(await page.evaluate(() => history.length)).toBe(alone);
 });
 
 test('the toolbar has no plus button where the view has no main action', async ({ page }) => {

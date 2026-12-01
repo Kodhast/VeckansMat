@@ -1,24 +1,21 @@
 <script lang="ts">
 	import { version } from '$app/env';
-	import { resolve } from '$app/paths';
 	import { appUpdate } from '#lib/appUpdate.svelte.ts';
-	import Icon from '#lib/Icon.svelte';
+	import BackButton from '#lib/BackButton.svelte';
 	import KodhastMark from '#lib/KodhastMark.svelte';
 
-	// Om appen, from the account menu as in every Kodhäst app: the version, where the changes and the
+	// Om Veckans mat, from the account menu as in every Kodhäst app: the version, where the changes and the
 	// code are, and Kodhäst's signature, which used to be the footer (#168, #174).
 	const repo = 'https://github.com/Kodhast/VeckansMat';
 </script>
 
 <svelte:head>
-	<title>Om appen – Veckans mat</title>
+	<title>Om Veckans mat</title>
 </svelte:head>
 
 <header class="kh-topbar">
-	<a class="kh-icon-btn kh-icon-btn--tonal" href={resolve('/')} aria-label="Tillbaka">
-		<Icon name="back" />
-	</a>
-	<h1 class="kh-topbar__title"><kh-dots></kh-dots><span>Om appen</span></h1>
+	<BackButton />
+	<h1 class="kh-topbar__title"><kh-dots></kh-dots><span>Om Veckans mat</span></h1>
 </header>
 
 <main class="kh-page">

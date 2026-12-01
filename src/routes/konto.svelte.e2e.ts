@@ -81,10 +81,9 @@ test.describe('with a Google picture', () => {
 		await expect(card.locator('.kh-avatar__circle')).toContainText('AE');
 		await expect(card).toContainText('Alex Exempel');
 		await expect(card).toContainText(ALEX);
-		await expect(card.getByRole('link', { name: 'Logga ut' })).toHaveAttribute(
-			'href',
-			'/cdn-cgi/access/logout'
-		);
+		// Logging out is only in the menu under the picture.
+		await expect(page.getByRole('link', { name: 'Logga ut' })).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'Logga ut' })).toHaveCount(0);
 	});
 });
 
