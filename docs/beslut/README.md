@@ -26,10 +26,11 @@ med `/adr` i Claude Code.
 | [0019](0019-typsnitt-i-appen.md)                   | Typsnitt som följer med appen                   | Beslutat                                          |
 | [0020](0020-sorter-pa-ratter.md)                   | Fasta sorter och baser på rätterna              | Beslutat                                          |
 | [0021](0021-inloggning-med-google.md)              | Inloggning med Google genom Cloudflare Access   | Beslutat                                          |
-| [0022](0022-roster-pa-ratter.md)                   | Röster på rätter                                | Beslutat                                          |
+| [0022](0022-roster-pa-ratter.md)                   | Röster på rätter                                | Beslutat, frågan och knappen ändrade av 0029      |
 | [0023](0023-erbjudanden.md)                        | Erbjudanden från butiker                        | Beslutat                                          |
 | [0024](0024-plan-bara-for-storre-andringar.md)     | Plan bara för större ändringar                  | Beslutat                                          |
 | [0025](0025-arbetsflodets-stomme-fran-pluginen.md) | Arbetsflödets stomme från pluginen              | Beslutat                                          |
 | [0026](0026-web-ui-i-stallet-for-m3e.md)           | web-ui i stället för m3e                        | Beslutat                                          |
 | [0027](0027-mangd-for-hand.md)                     | En mängd ändrad för hand ligger kvar            | Beslutat                                          |
 | [0028](0028-access-token-i-appen.md)               | Appen kontrollerar Access-token själv           | Beslutat                                          |
+| [0029](0029-rostfragan-forsvinner.md)              | Röstfrågan försvinner, gemensam röstknapp       | Beslutat                                          |

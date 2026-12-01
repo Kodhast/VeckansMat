@@ -1,6 +1,6 @@
 # 0022. Röster på rätter
 
-- **Status:** Beslutat
+- **Status:** Beslutat, frågan och knappen ändrade av 0029
 - **Datum:** 2026-10-27
 
 ## Sammanhang

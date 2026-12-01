@@ -43,4 +43,8 @@ describe('a vote a form gives', () => {
 		expect(vote('7', 'kanske')).toBe(400);
 		expect(vote('sju', 'ok')).toBe(400);
 	});
+
+	it('takes the vote away when empty (#215)', () => {
+		expect(vote('7', '')).toEqual({ recipeId: 7, vote: null });
+	});
 });

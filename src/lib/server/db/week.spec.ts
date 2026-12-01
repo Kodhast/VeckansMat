@@ -234,6 +234,8 @@ describe('a new dish in a week', () => {
 		await setRecipeVote(db, id, 'aldrig');
 		expect((await getWeek(db, WEEK)).rows[0].vote).toBe('aldrig');
 		expect((await getRecipe(db, id))!.vote).toBe('aldrig');
+		await setRecipeVote(db, id, null);
+		expect((await getRecipe(db, id))!.vote).toBeNull();
 	});
 });
 

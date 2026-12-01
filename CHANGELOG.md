@@ -3,6 +3,11 @@
 Det hushållet märker, en rad per ändring. Versionen höjs i PR:en som gör ändringen
 (se `.claude/skills/release/SKILL.md`).
 
+## 0.24.0
+
+- Röstningen på rätter (#215): ett litet ansikte längst ut på raden öppnar en meny med tre ansikten – glad för Ny favorit, rak mun för Ok och sur för Aldrig mer. Utan röst syns bara två prickar. Tryck på det valda ansiktet tar bort rösten. Samma röstknapp som i de andra Kodhäst-apparna (web-ui 3.6.0 → 3.7.0). Rätter visar ansiktet i stället för tummen, och rättens sida har knappen med rösten utskriven bredvid.
+- Veckan: frågan "Hur var den?" försvinner efter dagen efter rättens dag, också om ingen röstat. Sedan röstar man på rättens sida. Knappen täcker inte längre namnet på en avbockad rätt.
+
 ## 0.23.1
 
 - Ikonerna kommer från web-ui:s gemensamma uppsättning (Lucide, samma som i Kodhäst-apparna på Android, Kodhast/android-ui#134): plus, kryss, pilar, sök, penna, papperskorg, inställningar och de andra allmänna ikonerna. Rätternas sorter, butikens avdelningar och appens egna ikoner är kvar. Radera bland inställningarna krymper vid tryck i stället för att lyftas, som på Android. web-ui 3.1.0 → 3.6.0.

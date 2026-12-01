@@ -179,8 +179,8 @@ export const guessCategoryStatement = (
 		)
 		.bind(category, base, recipeId);
 
-/** Keeps what the household thinks of a dish. */
-export async function setRecipeVote(db: D1Database, id: number, vote: Vote): Promise<void> {
+/** Keeps what the household thinks of a dish, where null is no vote, which counts as ok. */
+export async function setRecipeVote(db: D1Database, id: number, vote: Vote | null): Promise<void> {
 	await db.prepare('UPDATE recipe SET vote = ? WHERE id = ?').bind(vote, id).run();
 }
 

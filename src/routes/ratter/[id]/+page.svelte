@@ -5,6 +5,7 @@
 	import Icon from '#lib/Icon.svelte';
 	import RecipeInvite from '#lib/RecipeInvite.svelte';
 	import VoteButton from '#lib/VoteButton.svelte';
+	import VoteMark from '#lib/VoteMark.svelte';
 	import {
 		BASES,
 		CATEGORIES,
@@ -13,6 +14,7 @@
 		MEAL_LABELS,
 		splitSteps,
 		timesText,
+		VOTES,
 		type Vote
 	} from '#lib/recipes.ts';
 	import { weekName, weeksText } from '#lib/weeks.ts';
@@ -41,24 +43,25 @@
 	let steps = $derived(splitSteps(recipe.instructions));
 
 	// The vote as just tapped, saved in the background (ADR 0016).
-	let voted = $state<Vote | null>(null);
+	let voted = $state<Vote | null | undefined>(undefined);
 	let voteFailed = $state(false);
 	$effect.pre(() => {
 		void data;
-		voted = null;
+		voted = undefined;
 	});
-	let vote = $derived(voted ?? recipe.vote);
+	let vote = $derived(voted === undefined ? recipe.vote : voted);
+	let voteLabel = $derived(VOTES.find((v) => v.key === vote)?.label ?? 'Hur var den?');
 
 	// One vote is sent at a time, so the last tap is the one saved.
 	let sending: Promise<unknown> = Promise.resolve();
 
-	function setVote(value: Vote) {
+	function setVote(value: Vote | null) {
 		voted = value;
 		sending = sending.then(async () => {
-			const result = await postAction('vote', { vote: value });
+			const result = await postAction('vote', { vote: value ?? '' });
 			voteFailed = result?.type !== 'success';
 			// What failed shows as it was saved, unless a newer tap is on its way.
-			if (voteFailed && voted === value) voted = null;
+			if (voteFailed && voted === value) voted = undefined;
 		});
 	}
 </script>
@@ -103,7 +106,7 @@
 				{#if base}<li class="kh-pill">{base.label}</li>{/if}
 				{#if vote === 'favorit'}
 					<li class="kh-pill">
-						<Icon name="thumbUp" />Favorit · får komma efter {weeksText(data.favouriteWeeks)}
+						<VoteMark vote="favorit" />Favorit · får komma efter {weeksText(data.favouriteWeeks)}
 					</li>
 				{/if}
 				{#each facts as fact, i (i)}<li class="kh-pill">{fact}</li>{/each}
@@ -120,10 +123,11 @@
 			>
 				<Icon name="cook" />Laga maten
 			</a>
+			<span class="vote-label">{voteLabel}</span>
 			<VoteButton name={recipe.name} {vote} onvote={setVote} />
 		</div>
 		<p class="meta">
-			Tumme ner: Claude föreslår inte rätten igen, men den går att skriva in själv.
+			Surt ansikte: Claude föreslår inte rätten igen, men den går att skriva in själv.
 		</p>
 		{#if voteFailed}
 			<p class="error-text" role="alert">
@@ -212,12 +216,15 @@
 
 	.actions {
 		display: flex;
-		flex-wrap: wrap;
+		align-items: center;
 		gap: var(--kh-space-s);
 	}
 
-	.cook {
-		flex: 1;
+	/* The word for the vote beside its face, as in the mockup for #215. */
+	.vote-label {
+		margin-inline-start: auto;
+		font: var(--kh-type-item-subtitle);
+		color: var(--kh-on-surface-variant);
 	}
 
 	.lines {
