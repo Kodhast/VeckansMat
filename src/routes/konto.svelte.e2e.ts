@@ -40,7 +40,7 @@ test.describe('with a Google picture', () => {
 		// The first load shows the letter, and the picture once the browser has fetched it.
 		await open(page, '/');
 		await expect(account(page).locator('img')).toBeVisible();
-		await expect(account(page)).toHaveAccessibleName('Konto, Alex Exempel');
+		await expect(account(page)).toHaveAccessibleName('Konto och inställningar');
 		// The <img> has a fixed size and is visible before the picture has loaded, so wait for it.
 		await expect
 			.poll(() =>
@@ -57,15 +57,23 @@ test.describe('with a Google picture', () => {
 		// Kept for a week, so it is not asked for again.
 		expect(asked()).toBe(1);
 
-		// The menu under the picture names the account and logs out through Access.
+		// The menu under the picture names the account, with its avatar, and Logga ut asks first and
+		// then leaves the app in full for Access to log out.
 		await account(page).click();
 		const menu = page.getByRole('menu', { name: 'Konto' });
 		await expect(menu).toContainText('Alex Exempel');
 		await expect(menu).toContainText(ALEX);
-		await expect(menu.getByRole('menuitem', { name: 'Logga ut' })).toHaveAttribute(
+		await expect(menu.locator('.kh-row .kh-avatar__circle')).toContainText('AE');
+		await menu.getByRole('menuitem', { name: 'Logga ut' }).click();
+		const ask = page.getByRole('dialog', { name: 'Logga ut?' });
+		await expect(ask).toContainText('Det du sparat i Veckans mat finns kvar');
+		await expect(ask.getByRole('link', { name: 'Logga ut' })).toHaveAttribute(
 			'href',
 			'/cdn-cgi/access/logout'
 		);
+		await ask.getByRole('button', { name: 'Avbryt' }).click();
+		await expect(ask).toBeHidden();
+		await account(page).click();
 		await menu.getByRole('menuitem', { name: 'Inställningar' }).click();
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Inställningar');
 		const card = page.getByRole('region', { name: 'Konto' });
@@ -82,15 +90,15 @@ test.describe('with a Google picture', () => {
 test.describe('without a Google picture', () => {
 	test.use(as(SAM));
 
-	test('the first letter of the name is shown', async ({ page }) => {
+	test('the first letters of the first and last name are shown', async ({ page }) => {
 		const asked = await identity(page, { email: SAM, name: 'Sam Exempel' });
 		await open(page, '/ratter');
-		await expect(account(page)).toHaveAccessibleName('Konto, Sam Exempel');
-		await expect(account(page)).toHaveText('S');
+		await expect(account(page)).toHaveAccessibleName('Konto och inställningar');
+		await expect(account(page)).toHaveText('SE');
 		await expect(account(page).locator('img')).toHaveCount(0);
 		// Asked again later for a picture, but not again within ten minutes.
 		await open(page, '/handla');
-		await expect(account(page)).toHaveText('S');
+		await expect(account(page)).toHaveText('SE');
 		expect(asked()).toBe(1);
 	});
 
@@ -100,9 +108,29 @@ test.describe('without a Google picture', () => {
 		await expect(account(page)).toHaveClass(/\bkh-avatar--online\b/);
 		await context.setOffline(true);
 		await expect(account(page)).toHaveClass(/\bkh-avatar--offline\b/);
-		await expect(account(page)).toHaveAccessibleName('Konto, Sam Exempel, ingen anslutning');
+		await expect(account(page)).toHaveAccessibleName('Konto och inställningar, ingen anslutning');
 		await context.setOffline(false);
 		await expect(account(page)).toHaveClass(/\bkh-avatar--online\b/);
+	});
+});
+
+test.describe('logging out', () => {
+	test.use(as(SAM));
+
+	test('leaves the app in full, not as a navigation inside it', async ({ page }) => {
+		await identity(page, { email: SAM, name: 'Sam Exempel' });
+		// Access answers the logout; here a page of its own stands in.
+		await page.route('**/cdn-cgi/access/logout', (route) =>
+			route.fulfill({ contentType: 'text/html', body: '<title>Utloggad</title>Utloggad' })
+		);
+		await open(page, '/ratter');
+		await page.evaluate(() => ((window as unknown as { stays: boolean }).stays = true));
+		await account(page).click();
+		await page.getByRole('menuitem', { name: 'Logga ut' }).click();
+		await page.getByRole('dialog', { name: 'Logga ut?' }).getByRole('link').click();
+		await expect(page).toHaveTitle('Utloggad');
+		// A document of its own: what the app left in the window is gone.
+		expect(await page.evaluate(() => 'stays' in window)).toBe(false);
 	});
 });
 
@@ -114,7 +142,7 @@ test.describe('when Access does not answer', () => {
 		await open(page, '/handla');
 		await expect.poll(asked).toBe(1);
 		await expect(account(page)).toHaveText('N');
-		await expect(account(page)).toHaveAccessibleName('Konto');
+		await expect(account(page)).toHaveAccessibleName('Konto och inställningar');
 	});
 });
 
@@ -122,7 +150,7 @@ test('without Access the menu still leads to Inställningar, and has no Logga ut
 	page
 }) => {
 	await open(page, '/veckor');
-	await expect(account(page)).toHaveAccessibleName('Konto');
+	await expect(account(page)).toHaveAccessibleName('Konto och inställningar');
 	// Not logged in: no dot.
 	await expect(account(page)).not.toHaveClass(/kh-avatar--(online|offline)/);
 	await account(page).click();

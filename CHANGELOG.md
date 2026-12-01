@@ -3,6 +3,11 @@
 Det hushållet märker, en rad per ändring. Versionen höjs i PR:en som gör ändringen
 (se `.claude/skills/release/SKILL.md`).
 
+## 0.25.0
+
+- Kontomenyn är samma som i de andra Kodhäst-apparna (web-ui 3.7.0 → 3.9.0, Kodhast/android-ui#142): två initialer i avataren ("Anna Berg" blir AB), kontoraden med avatar, namn och e-post, linje, pilar på raderna, "Om Veckans mat" i stället för "Om appen", och Logga ut frågar "Logga ut?" först.
+- Ny version: snackbaren säger vilken ("Ny version 0.26.0 finns · Ladda om"), menyn säger det under Om-raden, sidhuvudet har en prick efter versionsnumret och Om har en rad med Ladda om. Appen frågar `version.json` när den startar och när den tas fram igen, högst en gång i timmen.
+
 ## 0.24.0
 
 - Röstningen på rätter (#215): ett litet ansikte längst ut på raden öppnar en meny med tre ansikten – glad för Ny favorit, rak mun för Ok och sur för Aldrig mer. Utan röst syns bara två prickar. Tryck på det valda ansiktet tar bort rösten. Samma röstknapp som i de andra Kodhäst-apparna (web-ui 3.6.0 → 3.7.0). Rätter visar ansiktet i stället för tummen, och rättens sida har knappen med rösten utskriven bredvid.
