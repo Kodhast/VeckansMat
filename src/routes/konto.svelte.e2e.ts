@@ -78,6 +78,7 @@ test.describe('with a Google picture', () => {
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Inställningar');
 		const card = page.getByRole('region', { name: 'Konto' });
 		await expect(card.locator('img')).toBeVisible();
+		await expect(card.locator('.kh-avatar__circle')).toContainText('AE');
 		await expect(card).toContainText('Alex Exempel');
 		await expect(card).toContainText(ALEX);
 		await expect(card.getByRole('link', { name: 'Logga ut' })).toHaveAttribute(
@@ -100,6 +101,23 @@ test.describe('without a Google picture', () => {
 		await open(page, '/handla');
 		await expect(account(page)).toHaveText('SE');
 		expect(asked()).toBe(1);
+		// The account card in Inställningar has the same avatar, larger: two initials on primaryContainer.
+		await open(page, '/installningar');
+		const circle = page.getByRole('region', { name: 'Konto' }).locator('.kh-avatar__circle');
+		await expect(circle).toHaveText('SE');
+		// primaryContainer, not primary: the same fill as the avatar in the header.
+		const [card, header] = await Promise.all([
+			circle.evaluate((el) => getComputedStyle(el).backgroundColor),
+			page.evaluate(() => {
+				const probe = document.createElement('div');
+				probe.style.backgroundColor = 'var(--kh-primary-container)';
+				document.body.append(probe);
+				const colour = getComputedStyle(probe).backgroundColor;
+				probe.remove();
+				return colour;
+			})
+		]);
+		expect(card).toBe(header);
 	});
 
 	test('logged in: a green dot online, a grey hollow ring offline', async ({ page, context }) => {

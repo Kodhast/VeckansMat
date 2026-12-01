@@ -147,7 +147,7 @@
 	{#if data.account}
 		{@const { name, email } = data.account}
 		<section class="kh-card account" aria-label="Konto">
-			<Avatar large />
+			<Avatar />
 			{#if name}<strong>{name}</strong>{/if}
 			<span class="supporting">{email}</span>
 			<span class="supporting">Inloggad med Google</span>
@@ -406,7 +406,7 @@
 		gap: var(--kh-space-xs);
 	}
 
-	.account :global(.large) {
+	.account :global(.kh-avatar) {
 		margin-bottom: var(--kh-space-s);
 	}
 
