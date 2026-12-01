@@ -14,7 +14,7 @@ med `/adr` i Claude Code.
 | [0007](0007-sprak.md)                              | Engelska i koden, svenska i resten              | Beslutat                                          |
 | [0008](0008-claude-code-uppsattning.md)            | Hur Claude Code styrs i repot                   | Beslutat                                          |
 | [0009](0009-kvalitet-och-ci.md)                    | Kvalitetskontroller och CI                      | Beslutat                                          |
-| [0010](0010-skills-och-agenter.md)                 | Officiella skills först, egna där inget finns   | Beslutat, arbetsflödets stomme ersatt av 0025     |
+| [0010](0010-skills-och-agenter.md)                 | Officiella skills först, egna där inget finns   | Beslutat, stommen ersatt av 0025, Cloudflare 0030 |
 | [0011](0011-versioner-och-release.md)              | Versioner och release                           | Beslutat, förhandsadressen ersatt av 0012         |
 | [0012](0012-datamodell.md)                         | Datamodell för recept och veckomenyer           | Beslutat                                          |
 | [0013](0013-recept-in.md)                          | Recept in från länkar, foton och text           | Beslutat                                          |
@@ -34,3 +34,4 @@ med `/adr` i Claude Code.
 | [0027](0027-mangd-for-hand.md)                     | En mängd ändrad för hand ligger kvar            | Beslutat                                          |
 | [0028](0028-access-token-i-appen.md)               | Appen kontrollerar Access-token själv           | Beslutat                                          |
 | [0029](0029-rostfragan-forsvinner.md)              | Röstfrågan försvinner, gemensam röstknapp       | Beslutat                                          |
+| [0030](0030-cloudflare-skills-fran-pluginen.md)    | Cloudflares skills från pluginen                | Beslutat                                          |
