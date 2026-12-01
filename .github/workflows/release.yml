@@ -57,7 +57,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          state=$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --event push --limit 1 --json status,conclusion --jq '.[0] | "\(.status) \(.conclusion)"')
+          # En push-körning, eller en för hand (workflow_dispatch) när GitHub inte startat den för pushen.
+          state=$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --limit 10 --json event,status,conclusion \
+            --jq '[.[] | select(.event == "push" or .event == "workflow_dispatch")][0] | "\(.status) \(.conclusion)"')
           if [ "$state" != "completed success" ]; then
             echo "::error::CI på main är inte grön för ${GITHUB_SHA::7} (${state:-ingen körning}). Vänta tills den är klar och grön."
             exit 1
