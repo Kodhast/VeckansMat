@@ -11,7 +11,7 @@
 	import ShoppingRow from '#lib/ShoppingRow.svelte';
 	import Snackbar from '#lib/Snackbar.svelte';
 	import WeekHeader from '#lib/WeekHeader.svelte';
-	import type { RemovedItem, ShoppingItem } from '#lib/server/db/shopping.ts';
+	import type { ShoppingItem } from '#lib/server/db/shopping.ts';
 	import { cleanText, plural } from '#lib/names.ts';
 	import {
 		BASKET_LOOK,
@@ -44,9 +44,11 @@
 	// Per week, so that the other week shows its own list meanwhile.
 	let makingWeeks = $state<Record<string, boolean>>({});
 	let making = $derived(!!makingWeeks[data.weekStart]);
-	// The latest item put in the basket, or removed, which the snackbar can undo.
+	// The latest item put in the basket, which the snackbar can undo.
 	let basketed = $state<ShoppingItem | null>(null);
-	let removed = $state<RemovedItem | null>(null);
+	// An item is deleted for good, so the dialog asks first (android-ui #140).
+	let deleting = $state<ShoppingItem | null>(null);
+	let question: HTMLDialogElement | undefined = $state();
 	// The item being changed, the field the sheet opens at, and changes saved but not yet answered.
 	let editing = $state<{ item: ShoppingItem; focus: 'text' | 'amount' } | null>(null);
 	type Edit = Partial<
@@ -173,7 +175,6 @@
 
 	async function check(item: ShoppingItem, checked: boolean) {
 		pendingChecked[item.id] = checked;
-		removed = null;
 		if (checked) basketed = item;
 		else if (basketed?.id === item.id) basketed = null;
 		await post('check', { id: item.id, checked: String(checked) });
@@ -285,21 +286,23 @@
 		}
 	}
 
+	function askRemove(item: ShoppingItem) {
+		deleting = item;
+		// Escape and back leave the last answer in place, which would delete the next item too.
+		if (question) question.returnValue = '';
+		question?.showModal();
+	}
+
+	// The answer is the value of the button that closed the dialog; Avbryt and Escape have none.
+	function answerRemove() {
+		if (deleting && question?.returnValue === 'delete') remove(deleting);
+	}
+
 	async function remove(item: ShoppingItem) {
 		removing[item.id] = true;
 		basketed = null;
-		const result = await post('remove', { id: item.id });
+		await post('remove', { id: item.id });
 		delete removing[item.id];
-		if (result?.type === 'success' && result.data?.removed) {
-			removed = result.data.removed as RemovedItem;
-		}
-	}
-
-	function undoRemove(actionTaken: boolean) {
-		if (!removed) return;
-		const item = removed;
-		removed = null;
-		if (actionTaken) post('restore', { item: JSON.stringify(item) });
 	}
 
 	function undoCheck(actionTaken: boolean) {
@@ -327,7 +330,7 @@
 		oncheck={(checked) => check(item, checked)}
 		onamount={() => (editing = { item, focus: 'amount' })}
 		onedit={() => (editing = { item, focus: 'text' })}
-		onremove={() => remove(item)}
+		onremove={() => askRemove(item)}
 	/>
 {/snippet}
 
@@ -523,11 +526,20 @@
 		<Snackbar text="{basketed.text} i korgen" action="Ångra" onclose={undoCheck} />
 	{/if}
 {/key}
-{#key removed}
-	{#if removed}
-		<Snackbar text="{removed.text} togs bort" action="Ångra" onclose={undoRemove} />
-	{/if}
-{/key}
+
+<dialog
+	bind:this={question}
+	class="kh-dialog"
+	aria-labelledby="delete-question"
+	onclose={answerRemove}
+>
+	<h2 id="delete-question" class="kh-dialog__title">Radera {deleting?.text}?</h2>
+	<p class="kh-dialog__text">Varan tas bort från listan för gott.</p>
+	<form method="dialog" class="kh-dialog__actions">
+		<button class="kh-btn kh-btn--text" value="">Avbryt</button>
+		<button class="kh-btn kh-btn--destructive-text" value="delete">Radera</button>
+	</form>
+</dialog>
 
 <style>
 	.progress {
