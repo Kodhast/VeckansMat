@@ -179,35 +179,37 @@
 	{#if recipes.length === 0}
 		<EmptyNote>Inga rätter än. Skriv namnet på en rätt ovan och lägg till den.</EmptyNote>
 	{:else}
-		{#each groups as group (group.key)}
-			<!-- While searching, every sort with a match is open, and stays so. -->
-			<FoldCard
-				title={group.label}
-				look={categoryLook(group.key)}
-				count={group.recipes.length}
-				bind:open={() => !!key || !folded[group.key], (open) => key || fold(group.key, open)}
-			>
-				<ul>
-					{#each group.recipes as recipe (recipe.id)}
-						<li>
-							<a class="kh-row" href={resolve('/ratter/[id]', { id: String(recipe.id) })}>
-								<span class="kh-row__text">
-									<span class="kh-row__title">
-										{recipe.name}{#if recipe.vote === 'favorit' || recipe.vote === 'aldrig'}<span
-												class="vote"
-											>
-												<VoteMark vote={recipe.vote} />
-											</span>{/if}
+		<div class="kh-cards">
+			{#each groups as group (group.key)}
+				<!-- While searching, every sort with a match is open, and stays so. -->
+				<FoldCard
+					title={group.label}
+					look={categoryLook(group.key)}
+					count={group.recipes.length}
+					bind:open={() => !!key || !folded[group.key], (open) => key || fold(group.key, open)}
+				>
+					<ul>
+						{#each group.recipes as recipe (recipe.id)}
+							<li>
+								<a class="kh-row" href={resolve('/ratter/[id]', { id: String(recipe.id) })}>
+									<span class="kh-row__text">
+										<span class="kh-row__title">
+											{recipe.name}{#if recipe.vote === 'favorit' || recipe.vote === 'aldrig'}<span
+													class="vote"
+												>
+													<VoteMark vote={recipe.vote} />
+												</span>{/if}
+										</span>
+										<span class="kh-row__subtitle meta">{eatenText(recipe)}</span>
 									</span>
-									<span class="kh-row__subtitle meta">{eatenText(recipe)}</span>
-								</span>
-								<span class="kh-chevron"></span>
-							</a>
-						</li>
-					{/each}
-				</ul>
-			</FoldCard>
-		{/each}
+									<span class="kh-chevron"></span>
+								</a>
+							</li>
+						{/each}
+					</ul>
+				</FoldCard>
+			{/each}
+		</div>
 	{/if}
 </main>
 

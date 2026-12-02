@@ -457,92 +457,94 @@
 </WeekHeader>
 
 <main class="page">
-	{#if !hasSuggestion && !suggesting}
-		<section class="kh-card">
-			<label class="kh-field">
-				<input
-					class="kh-field__input"
-					placeholder=" "
-					autocomplete="off"
-					bind:value={() => wish, (value) => (wishes[week.weekStart] = value)}
-				/>
-				<span class="kh-field__label">Något särskilt den här veckan? (frivilligt)</span>
-			</label>
-			{#if offerChains}
-				<p class="offers">
-					<Icon name="tag" />
-					{week.weekStart === data.nextWeek
-						? `Med erbjudandena som gäller nu, när ni handlar: ${offerChains}.`
-						: `Med erbjudanden från ${offerChains}.`}
-				</p>
-			{/if}
-			<button type="button" class="kh-btn suggest" disabled={busy} onclick={askSuggest}>
-				<Icon name="suggest" />Föreslå veckan
-			</button>
-		</section>
-	{/if}
-
-	{#if answers.failed}
-		<p class="error" role="alert">Det gick inte att spara. Kontrollera nätet och försök igen.</p>
-	{/if}
-	{#if suggestError?.weekStart === week.weekStart}
-		<p class="error" role="alert">
-			{#if suggestError.reason === 'limit'}
-				Appen har föreslagit så mycket som månadens tak tillåter. Skriv in rätterna själv, eller
-				vänta till nästa månad.
-			{:else}
-				Claude kunde inte föreslå något just nu. Skriv in rätterna själv, eller försök igen.
-			{/if}
-		</p>
-	{/if}
-
-	<MenuCard dates={weekDates(week.weekStart)}>
-		{#snippet eaters()}
-			<WhoEats people={data.people} {eaterIds} ontoggle={toggleEater} />
-		{/snippet}
-		{#if suggesting}
-			<div class="suggesting">
-				<kh-dots bouncing></kh-dots>
-				<p role="status">Claude sätter ihop veckan …</p>
-				<p class="hint">Utgår från era gamla veckor och rätter. Brukar ta 10–20 sekunder.</p>
-			</div>
-		{:else}
-			<ol class="days">
-				{#each WEEK_DAYS as weekday (weekday)}
-					<li>
-						<span class="day ink" aria-hidden="true">{WEEKDAYS[weekday - 1]}</span>
-						<div class="meals">
-							{@render line(weekday, 'dinner')}
-							{#if lunchDays.includes(weekday)}
-								{@render line(weekday, 'lunch')}
-							{/if}
-						</div>
-					</li>
-				{/each}
-			</ol>
-			{#if freeLunchDays.length}
-				<div class="add-lunch">
-					<button
-						type="button"
-						class="kh-btn kh-btn--text"
-						aria-expanded={choosingLunch}
-						onclick={() => (choosingLunch = !choosingLunch)}
-					>
-						<Icon name="add" />Lunch en vardag
-					</button>
-					{#if choosingLunch}
-						<div class="kh-chips" role="group" aria-label="Välj dag för lunch">
-							{#each freeLunchDays as weekday (weekday)}
-								<button type="button" class="kh-chip" onclick={() => addLunch(weekday)}>
-									{WEEKDAYS[weekday - 1]}
-								</button>
-							{/each}
-						</div>
-					{/if}
-				</div>
-			{/if}
+	<div class="kh-cards">
+		{#if !hasSuggestion && !suggesting}
+			<section class="kh-card">
+				<label class="kh-field">
+					<input
+						class="kh-field__input"
+						placeholder=" "
+						autocomplete="off"
+						bind:value={() => wish, (value) => (wishes[week.weekStart] = value)}
+					/>
+					<span class="kh-field__label">Något särskilt den här veckan? (frivilligt)</span>
+				</label>
+				{#if offerChains}
+					<p class="offers">
+						<Icon name="tag" />
+						{week.weekStart === data.nextWeek
+							? `Med erbjudandena som gäller nu, när ni handlar: ${offerChains}.`
+							: `Med erbjudanden från ${offerChains}.`}
+					</p>
+				{/if}
+				<button type="button" class="kh-btn suggest" disabled={busy} onclick={askSuggest}>
+					<Icon name="suggest" />Föreslå veckan
+				</button>
+			</section>
 		{/if}
-	</MenuCard>
+
+		{#if answers.failed}
+			<p class="error" role="alert">Det gick inte att spara. Kontrollera nätet och försök igen.</p>
+		{/if}
+		{#if suggestError?.weekStart === week.weekStart}
+			<p class="error" role="alert">
+				{#if suggestError.reason === 'limit'}
+					Appen har föreslagit så mycket som månadens tak tillåter. Skriv in rätterna själv, eller
+					vänta till nästa månad.
+				{:else}
+					Claude kunde inte föreslå något just nu. Skriv in rätterna själv, eller försök igen.
+				{/if}
+			</p>
+		{/if}
+
+		<MenuCard dates={weekDates(week.weekStart)}>
+			{#snippet eaters()}
+				<WhoEats people={data.people} {eaterIds} ontoggle={toggleEater} />
+			{/snippet}
+			{#if suggesting}
+				<div class="suggesting">
+					<kh-dots bouncing></kh-dots>
+					<p role="status">Claude sätter ihop veckan …</p>
+					<p class="hint">Utgår från era gamla veckor och rätter. Brukar ta 10–20 sekunder.</p>
+				</div>
+			{:else}
+				<ol class="days">
+					{#each WEEK_DAYS as weekday (weekday)}
+						<li>
+							<span class="day ink" aria-hidden="true">{WEEKDAYS[weekday - 1]}</span>
+							<div class="meals">
+								{@render line(weekday, 'dinner')}
+								{#if lunchDays.includes(weekday)}
+									{@render line(weekday, 'lunch')}
+								{/if}
+							</div>
+						</li>
+					{/each}
+				</ol>
+				{#if freeLunchDays.length}
+					<div class="add-lunch">
+						<button
+							type="button"
+							class="kh-btn kh-btn--text"
+							aria-expanded={choosingLunch}
+							onclick={() => (choosingLunch = !choosingLunch)}
+						>
+							<Icon name="add" />Lunch en vardag
+						</button>
+						{#if choosingLunch}
+							<div class="kh-chips" role="group" aria-label="Välj dag för lunch">
+								{#each freeLunchDays as weekday (weekday)}
+									<button type="button" class="kh-chip" onclick={() => addLunch(weekday)}>
+										{WEEKDAYS[weekday - 1]}
+									</button>
+								{/each}
+							</div>
+						{/if}
+					</div>
+				{/if}
+			{/if}
+		</MenuCard>
+	</div>
 </main>
 
 <DishPicker

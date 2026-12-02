@@ -19,45 +19,47 @@
 </header>
 
 <main class="kh-page">
-	<section class="kh-card about">
-		<img src="/icon-192.png" alt="" width="56" height="56" />
-		<span class="kh-text-headline">Veckans mat</span>
-		<span class="meta">Version {version}</span>
-		<p>Veckomeny och inköpslista för hushållet.</p>
-	</section>
-
-	<!-- A newer version than this page, as android-ui's AboutCard; Ladda om is the web's Hämta. -->
-	{#if appUpdate.version}
-		<section class="kh-card links" aria-label="Ny version">
-			<div class="kh-row">
-				<span class="kh-row__text">
-					<span class="kh-row__title">Ny version {appUpdate.version} finns</span>
-				</span>
-				<button class="kh-btn kh-btn--text" type="button" onclick={() => location.reload()}>
-					Ladda om
-				</button>
-			</div>
+	<div class="kh-cards">
+		<section class="kh-card about">
+			<img src="/icon-192.png" alt="" width="56" height="56" />
+			<span class="kh-text-headline">Veckans mat</span>
+			<span class="meta">Version {version}</span>
+			<p>Veckomeny och inköpslista för hushållet.</p>
 		</section>
-	{/if}
 
-	<section class="kh-card links">
-		<!-- eslint-disable svelte/no-navigation-without-resolve -- pages outside the app -->
-		<a class="kh-row" href="{repo}/blob/main/CHANGELOG.md" target="_blank" rel="noreferrer">
-			<span class="kh-row__text">
-				<span class="kh-row__title">Vad är nytt</span>
-				<span class="kh-row__subtitle">Ändringslistan</span>
-			</span>
-			<span class="kh-chevron"></span>
-		</a>
-		<a class="kh-row" href={repo} target="_blank" rel="noreferrer">
-			<span class="kh-row__text">
-				<span class="kh-row__title">Källkoden</span>
-				<span class="kh-row__subtitle">github.com/Kodhast/VeckansMat</span>
-			</span>
-			<span class="kh-chevron"></span>
-		</a>
-		<!-- eslint-enable svelte/no-navigation-without-resolve -->
-	</section>
+		<!-- A newer version than this page, as android-ui's AboutCard; Ladda om is the web's Hämta. -->
+		{#if appUpdate.version}
+			<section class="kh-card links" aria-label="Ny version">
+				<div class="kh-row">
+					<span class="kh-row__text">
+						<span class="kh-row__title">Ny version {appUpdate.version} finns</span>
+					</span>
+					<button class="kh-btn kh-btn--text" type="button" onclick={() => location.reload()}>
+						Ladda om
+					</button>
+				</div>
+			</section>
+		{/if}
+
+		<section class="kh-card links">
+			<!-- eslint-disable svelte/no-navigation-without-resolve -- pages outside the app -->
+			<a class="kh-row" href="{repo}/blob/main/CHANGELOG.md" target="_blank" rel="noreferrer">
+				<span class="kh-row__text">
+					<span class="kh-row__title">Vad är nytt</span>
+					<span class="kh-row__subtitle">Ändringslistan</span>
+				</span>
+				<span class="kh-chevron"></span>
+			</a>
+			<a class="kh-row" href={repo} target="_blank" rel="noreferrer">
+				<span class="kh-row__text">
+					<span class="kh-row__title">Källkoden</span>
+					<span class="kh-row__subtitle">github.com/Kodhast/VeckansMat</span>
+				</span>
+				<span class="kh-chevron"></span>
+			</a>
+			<!-- eslint-enable svelte/no-navigation-without-resolve -->
+		</section>
+	</div>
 
 	<p class="signature"><KodhastMark size="2rem" />En kodhäst-app</p>
 </main>

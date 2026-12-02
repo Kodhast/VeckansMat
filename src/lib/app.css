@@ -106,18 +106,6 @@ h2:not(:has(> button), .kh-dialog__title, .kh-sheet__title)::before {
 	color: var(--kh-primary);
 }
 
-/* A white card on the warm background of the new look. */
-.card {
-	margin: 0;
-	padding: 1rem;
-	border-radius: 1.5rem;
-	background: var(--app-card);
-	box-shadow: var(--app-card-shadow);
-	display: flex;
-	flex-direction: column;
-	gap: 0.75rem;
-}
-
 /* A box that says what just happened, or what to do next. */
 .banner {
 	margin: 0;
