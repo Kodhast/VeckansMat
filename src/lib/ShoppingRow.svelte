@@ -58,8 +58,12 @@
 	function place(event: ToggleEvent) {
 		if (event.newState !== 'open' || !info || !infoButton) return;
 		const rect = infoButton.getBoundingClientRect();
-		info.style.top = `${rect.bottom + 4}px`;
 		info.style.right = `${document.documentElement.clientWidth - rect.right}px`;
+		// Above the button when it does not fit below, so a row near the bottom keeps its popup on screen.
+		const below = rect.bottom + 4;
+		const height = info.offsetHeight;
+		const fits = below + height <= document.documentElement.clientHeight;
+		info.style.top = `${fits ? below : Math.max(4, rect.top - 4 - height)}px`;
 	}
 
 	function remove() {
