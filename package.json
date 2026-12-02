@@ -1,7 +1,7 @@
 {
 	"name": "veckansmat",
 	"private": true,
-	"version": "0.27.1",
+	"version": "0.28.1",
 	"description": "Veckomeny och inköpslista för hushållet",
 	"type": "module",
 	"engines": {

@@ -82,13 +82,35 @@ test('a dish is cooked from its page, with portions, ticks and a timer', async (
 	await page.clock.install();
 	await page.getByRole('button', { name: 'Starta 20 min' }).click();
 	const timer = page.getByRole('timer');
-	await expect(timer).toContainText('20:00');
-	await expect(timer).toContainText('Steg 2');
+	await expect(timer).toContainText('20:00 · Steg 2');
+	// Drawn as web-ui's snackbar with an icon (Kodhast/android-ui#144), the time in big tabular figures.
+	await expect(timer).toHaveClass(/\bkh-snackbar\b/);
+	await expect(timer.locator('svg.kh-snackbar__icon')).toHaveCount(1);
+	await expect(timer.locator('.kh-text-quantity')).toHaveCSS(
+		'font-variant-numeric',
+		'tabular-nums'
+	);
+	const action = timer.locator('.kh-snackbar__action');
+	await expect(action).toHaveText('Stoppa');
+	await expect(action).toHaveAccessibleName('Stoppa timern för steg 2');
 	await page.clock.fastForward(60_000);
 	await expect(timer).toContainText('19:00');
 	await page.clock.fastForward(19 * 60_000);
-	await expect(timer).toContainText('Klart!');
+	await expect(timer).toContainText('Klart! · Steg 2');
 	await expect(page.getByRole('alert')).toHaveText('Timern för steg 2 är klar');
+	// Done, it takes the app's tone.
+	const tone = (name: string) =>
+		timer.evaluate((el, name) => {
+			const probe = document.createElement('span');
+			probe.style.color = `var(${name})`;
+			el.appendChild(probe);
+			const color = getComputedStyle(probe).color;
+			probe.remove();
+			return color;
+		}, name);
+	await expect(timer).toHaveCSS('background-color', await tone('--kh-primary-container'));
+	await expect(timer).toHaveCSS('color', await tone('--kh-on-primary-container'));
+	await expect(action).toHaveCSS('color', await tone('--kh-primary'));
 	await page.getByRole('button', { name: /^Stäng timern/ }).click();
 	await expect(timer).toHaveCount(0);
 
