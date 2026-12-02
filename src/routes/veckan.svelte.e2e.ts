@@ -467,6 +467,42 @@ test('the vote on a checked-off dish leaves its name alone (#215)', async ({ pag
 	expect(text.x + text.width).toBeLessThanOrEqual(vote.x);
 });
 
+test('a dish eaten before shows its vote once checked off, to change it (#233)', async ({
+	page
+}) => {
+	// Saturday in the week Veckan shows, so Monday is long past.
+	const { weekStart } = shownWeek(null, swedishToday());
+	await page.clock.setFixedTime(new Date(`${weekStart}T12:00:00+01:00`).getTime() + 5 * DAY);
+	await open(page, '/');
+	await writeDay(page, 'måndag', 'Linssoppa');
+	await page.keyboard.press('Escape');
+	await saved(page);
+
+	// Eaten on weeks before, so no question until it is checked off.
+	const vote = page.locator('button.kh-vote[aria-label*="Linssoppa"]');
+	const menu = page.getByRole('menu', { name: 'Röst på Linssoppa' });
+	await expect(vote).toHaveCount(0);
+	const check = page.getByRole('button', { name: 'Bocka av Linssoppa (middag måndag)' });
+	await check.click();
+	await saved(page);
+	await expect(vote).toHaveAttribute('aria-label', 'Hur var Linssoppa?');
+
+	await vote.click();
+	await menu.getByRole('menuitemradio', { name: 'Ok' }).click();
+	await saved(page);
+	await reload(page);
+	await expect(vote).toHaveAttribute('data-vote', 'neutral');
+
+	// A tap on the chosen face takes the vote away again, and the check taken back hides it.
+	await vote.click();
+	await menu.getByRole('menuitemradio', { name: 'Ok' }).click();
+	await expect(vote).toHaveAttribute('data-vote', '');
+	await saved(page);
+	await check.click();
+	await saved(page);
+	await expect(vote).toHaveCount(0);
+});
+
 test('a dish is checked off as eaten, and the check taken back (#212)', async ({ page }) => {
 	await open(page, '/');
 	await writeDay(page, 'måndag', 'Fiskgratäng');

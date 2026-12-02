@@ -1,6 +1,6 @@
 # 0029. Röstfrågan försvinner, gemensam röstknapp
 
-- **Status:** Beslutat
+- **Status:** Beslutat, avbockade rätter ändrade av 0031
 - **Datum:** 2026-12-01
 
 ## Sammanhang

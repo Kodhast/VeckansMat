@@ -190,17 +190,18 @@ export function shownWeek(
 }
 
 /**
- * Whether the household may vote on a day's line: a dish never on a week before, on a day that
- * has passed in Sweden or checked off as eaten (#212), until the day after its day. After that
- * the question is gone and no vote counts as Ok (#215, ADR 0029).
+ * Whether the household may vote on a day's line. A dish checked off as eaten always may, new or
+ * not, so that its vote can be changed (#233, ADR 0031). Otherwise only a dish never on a week
+ * before, on a day that has passed in Sweden, until the day after its day; after that the question
+ * is gone and no vote counts as Ok (#215, ADR 0029).
  */
 export function canVote(
 	row: { weekday: number; recipeId: number | null; isNew: boolean; done: boolean },
 	weekStart: string,
 	today: string
 ): boolean {
+	if (row.recipeId === null) return false;
+	if (row.done) return true;
 	const day = iso(addDays(weekStart, row.weekday - 1));
-	return (
-		row.recipeId !== null && row.isNew && (row.done || day < today) && today <= iso(addDays(day, 1))
-	);
+	return row.isNew && day < today && today <= iso(addDays(day, 1));
 }

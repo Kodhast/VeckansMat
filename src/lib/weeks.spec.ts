@@ -99,9 +99,8 @@ describe('voting on a line', () => {
 		expect(canVote(row(7), '2030-03-04', '2030-03-11')).toBe(true);
 	});
 
-	it('is gone two days after the dish, checked off or not (#215)', () => {
+	it('is gone two days after the dish, unless it is checked off (#215, #233)', () => {
 		expect(canVote(row(1), '2030-03-04', '2030-03-06')).toBe(false);
-		expect(canVote({ ...row(1), done: true }, '2030-03-04', '2030-03-06')).toBe(false);
 		expect(canVote(row(7), '2030-03-04', '2030-04-01')).toBe(false);
 	});
 
@@ -110,9 +109,17 @@ describe('voting on a line', () => {
 		expect(canVote(row(4), '2030-03-04', '2030-03-06')).toBe(false);
 	});
 
-	it('is for a new dish checked off as eaten, before its day has passed', () => {
-		expect(canVote({ ...row(4), done: true }, '2030-03-04', '2030-03-06')).toBe(true);
-		expect(canVote({ ...row(4, false), done: true }, '2030-03-04', '2030-03-06')).toBe(false);
+	it('is for any dish checked off as eaten, new or not, on any day (#233)', () => {
+		const done = (weekday: number, isNew: boolean) => ({ ...row(weekday, isNew), done: true });
+		expect(canVote(done(4, true), '2030-03-04', '2030-03-06')).toBe(true);
+		expect(canVote(done(4, false), '2030-03-04', '2030-03-06')).toBe(true);
+		expect(canVote(done(3, false), '2030-03-04', '2030-03-06')).toBe(true);
+		expect(canVote(done(2, false), '2030-03-04', '2030-03-06')).toBe(true);
+		expect(canVote(done(1, false), '2030-03-04', '2030-03-11')).toBe(true);
+	});
+
+	it('is not for a checked-off line that is no dish', () => {
+		expect(canVote({ ...row(1, true, null), done: true }, '2030-03-04', '2030-03-06')).toBe(false);
 	});
 
 	it('is not for a dish eaten a week before, nor a line that is no dish', () => {

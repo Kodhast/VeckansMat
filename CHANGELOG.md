@@ -3,6 +3,10 @@
 Det hushållet märker, en rad per ändring. Versionen höjs i PR:en som gör ändringen
 (se `.claude/skills/release/SKILL.md`).
 
+## 0.29.0
+
+- Veckan: en avbockad rätt visar alltid röstknappen med rättens röst, så att den går att ändra, också en rätt ni ätit förut. Utan bock frågar Veckan som förut bara om nya rätter, till och med dagen efter.
+
 ## 0.28.1
 
 - Korten har 16 mellan sig och 12 luft inuti, som i de andra Kodhäst-apparna (web-ui 3.12.0 → 3.13.0, Kodhast/android-ui#145): på Veckor, Rätter, en rätt, Laga, Om, Veckan och Handla. Avstånd inuti korten och mellan sektioner är oförändrade.
