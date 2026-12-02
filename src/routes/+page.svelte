@@ -5,6 +5,7 @@
 	import { Answers } from '#lib/answers.svelte.ts';
 	import DayEditor from '#lib/DayEditor.svelte';
 	import DishPicker from '#lib/DishPicker.svelte';
+	import { onFabRequest } from '#lib/fabMenu.ts';
 	import Icon from '#lib/Icon.svelte';
 	import MenuCard from '#lib/MenuCard.svelte';
 	import MenuLine from '#lib/MenuLine.svelte';
@@ -195,6 +196,11 @@
 		if (week.rows.length) asking = true;
 		else suggest();
 	}
+
+	// Föreslå veckan in the FAB menu, from this tab or another: the same as the button here.
+	onFabRequest('suggest-week', () => {
+		if (!busy) askSuggest();
+	});
 
 	let question: HTMLDialogElement;
 	$effect(() => {

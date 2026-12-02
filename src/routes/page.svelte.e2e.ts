@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { assertSinglePrimaryAction } from '@kodhast/web-ui/prov.js';
-import { accountButton, fromAccountMenu, open } from '../../test/e2e';
+import { accountButton, FAB_CHOICES, fromAccountMenu, fromFabMenu, open } from '../../test/e2e';
 import pkg from '../../package.json' with { type: 'json' };
 
 // D-3: högst en primär handling (fylld knapp eller huvudknappen) synlig när varje prov är klart.
@@ -77,11 +77,46 @@ test('the back arrow of Om goes back in the history, or to Veckan without a new 
 	expect(await page.evaluate(() => history.length)).toBe(alone);
 });
 
-test('the toolbar has no plus button where the view has no main action', async ({ page }) => {
+test('every tab has the same FAB menu with three choices (Kodhast/android-ui#144)', async ({
+	page
+}) => {
+	for (const path of ['/', '/handla', '/ratter', '/veckor']) {
+		await open(page, path);
+		const fab = page.locator('kh-toolbar .kh-toolbar__action');
+		await expect(fab).toHaveCount(1);
+		await expect(fab).toHaveAttribute('aria-label', 'Lägg till');
+		// The FAB is the one filled button on the tab (D-3).
+		await assertSinglePrimaryAction(page);
+
+		await fab.click();
+		const menu = page.locator('#fab-menu');
+		await expect(menu).toHaveClass(/kh-menu--fab/);
+		await expect(menu.locator('.kh-menu__item')).toHaveText(FAB_CHOICES);
+		for (const item of await menu.locator('.kh-menu__item').all()) {
+			await expect(item.locator('svg')).toHaveCount(1);
+		}
+		// Open, the menu is a window of its own whose one primary action is the close button.
+		await expect(menu.getByRole('button', { name: 'Stäng' })).toBeVisible();
+		await assertSinglePrimaryAction(page);
+		await page.keyboard.press('Escape');
+		await expect(menu).toBeHidden();
+	}
+});
+
+test('Lägg till en vara opens the add sheet in Handla, from any tab', async ({ page }) => {
 	await open(page, '/veckor');
-	await expect(page.locator('.kh-toolbar__action')).toHaveCount(0);
-	await open(page, '/handla');
-	await expect(page.locator('.kh-toolbar__action')).toHaveCount(1);
+	await fromFabMenu(page, 'Lägg till en vara');
+	await expect(page).toHaveURL('/handla');
+	const field = page.getByRole('textbox', { name: 'Lägg till en vara' });
+	await expect(field).toBeVisible();
+	await page.getByRole('button', { name: 'Stäng' }).click();
+	await expect(field).toHaveCount(0);
+
+	// On Handla itself the sheet opens in place.
+	await fromFabMenu(page, 'Lägg till en vara');
+	await expect(field).toBeVisible();
+	await page.getByRole('button', { name: 'Stäng' }).click();
+	await expect(field).toHaveCount(0);
 });
 
 test('section headings have the two dots and keep their names', async ({ page }) => {

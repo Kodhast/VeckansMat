@@ -1,7 +1,7 @@
 {
 	"name": "veckansmat",
 	"private": true,
-	"version": "0.27.0",
+	"version": "0.28.0",
 	"description": "Veckomeny och inköpslista för hushållet",
 	"type": "module",
 	"engines": {
@@ -30,7 +30,7 @@
 	"dependencies": {
 		"@anthropic-ai/sdk": "^1.10.0",
 		"@cloudflare/puppeteer": "^1.4.0",
-		"@kodhast/web-ui": "github:Kodhast/web-ui#v3.11.0"
+		"@kodhast/web-ui": "github:Kodhast/web-ui#v3.12.0"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",

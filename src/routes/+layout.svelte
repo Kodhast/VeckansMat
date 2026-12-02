@@ -22,7 +22,7 @@
 	import Snackbar from '#lib/Snackbar.svelte';
 	import { noteArrival, transitionType } from '#lib/subview.ts';
 	import { neighbour, swipeNav, type Direction } from '#lib/swipe.ts';
-	import { provideToolbarAction } from '#lib/toolbar.svelte.ts';
+	import { provideFabRequests } from '#lib/fabMenu.ts';
 	import { swedishToday } from '#lib/weeks.ts';
 	import type { LayoutProps } from './$types';
 
@@ -39,7 +39,8 @@
 
 	let showNav = $derived(destinations.some((d) => d.href === page.url.pathname));
 
-	const action = provideToolbarAction();
+	// The main button is the same FAB menu on every tab (Kodhast/android-ui#144).
+	const request = provideFabRequests();
 
 	// A swipe sideways goes to the view next to this one in the menu.
 	const paths = destinations.map((d) => d.href);
@@ -121,7 +122,7 @@
 		{@render children()}
 	</div>
 	{#if showNav}
-		<kh-toolbar class="kh-toolbar--fixed">
+		<kh-toolbar class="kh-toolbar--fixed kh-toolbar--fab-menu">
 			<nav class="kh-toolbar__tabs" aria-label="Huvudmeny">
 				{#each destinations as d (d.href)}
 					{@const current = d.href === page.url.pathname}
@@ -135,25 +136,32 @@
 					</a>
 				{/each}
 			</nav>
-			{#if action.current}
-				{@const { label } = action.current}
-				{#if 'href' in action.current}
-					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- a view gives a path of its own -->
-					<a class="kh-toolbar__action" href={action.current.href} aria-label={label}>
-						<Icon name="add" />
-					</a>
-				{:else}
-					<button
-						class="kh-toolbar__action"
-						type="button"
-						aria-label={label}
-						onclick={action.current.onclick}
-					>
-						<Icon name="add" />
-					</button>
-				{/if}
-			{/if}
+			<button
+				class="kh-toolbar__action"
+				type="button"
+				aria-label="Lägg till"
+				popovertarget="fab-menu"
+			>
+				<Icon name="add" />
+			</button>
 		</kh-toolbar>
+		<div class="kh-menu" id="fab-menu" popover>
+			<button
+				class="kh-menu__item"
+				type="button"
+				onclick={() => request('add-item', () => goto(resolve('/handla')))}
+			>
+				<Icon name="shop" />Lägg till en vara
+			</button>
+			<a class="kh-menu__item" href={resolve('/ratter/ny')}><Icon name="dishes" />Ny rätt</a>
+			<button
+				class="kh-menu__item"
+				type="button"
+				onclick={() => request('suggest-week', () => goto(resolve('/')))}
+			>
+				<Icon name="suggest" />Föreslå veckan
+			</button>
+		</div>
 	{/if}
 </div>
 {#if appUpdate.version}
