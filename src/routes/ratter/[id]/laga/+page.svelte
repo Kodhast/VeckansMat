@@ -202,102 +202,107 @@
 		{/if}
 	</div>
 
-	{#if onlyName}
-		<RecipeInvite
-			recipeId={recipe.id}
-			text={recipe.ingredients.length
-				? 'Det finns inget recept till rätten än, bara ingredienserna Claude gissade till inköpslistan.'
-				: 'Det finns inget recept till rätten än.'}
-		/>
-	{/if}
+	<div class="kh-cards">
+		{#if onlyName}
+			<RecipeInvite
+				recipeId={recipe.id}
+				text={recipe.ingredients.length
+					? 'Det finns inget recept till rätten än, bara ingredienserna Claude gissade till inköpslistan.'
+					: 'Det finns inget recept till rätten än.'}
+			/>
+		{/if}
 
-	{#if lines.length}
-		<section class="kh-card portions">
-			<p>
-				<strong>{plural(portions, 'portion', 'portioner')}</strong>
-				<span>{why} Mängderna räknas om. Ändras bara den här gången.</span>
-			</p>
-			<div class="stepper">
-				<button
-					type="button"
-					class="kh-icon-btn kh-icon-btn--tonal"
-					aria-label="Färre portioner"
-					disabled={portions <= 1}
-					onclick={() => (chosen = Math.max(1, portions - 1))}
-				>
-					<Icon name="remove" />
-				</button>
-				<button
-					type="button"
-					class="kh-icon-btn kh-icon-btn--tonal"
-					aria-label="Fler portioner"
-					onclick={() => (chosen = portions + 1)}
-				>
-					<Icon name="add" />
-				</button>
-			</div>
-		</section>
+		{#if lines.length}
+			<section class="kh-card portions">
+				<p>
+					<strong>{plural(portions, 'portion', 'portioner')}</strong>
+					<span>{why} Mängderna räknas om. Ändras bara den här gången.</span>
+				</p>
+				<div class="stepper">
+					<button
+						type="button"
+						class="kh-icon-btn kh-icon-btn--tonal"
+						aria-label="Färre portioner"
+						disabled={portions <= 1}
+						onclick={() => (chosen = Math.max(1, portions - 1))}
+					>
+						<Icon name="remove" />
+					</button>
+					<button
+						type="button"
+						class="kh-icon-btn kh-icon-btn--tonal"
+						aria-label="Fler portioner"
+						onclick={() => (chosen = portions + 1)}
+					>
+						<Icon name="add" />
+					</button>
+				</div>
+			</section>
 
-		<FoldCard
-			title="Ingredienser"
-			note={(recipe.ingredientsGuessed ? 'Gissade · ' : '') +
-				`${ticks.have.length} av ${lines.length} framme`}
-		>
-			<ul class="lines">
-				{#each lines as line, i (i)}
-					<li>
-						<label class="kh-row kh-check-row">
-							<span class="kh-row__leading">
-								<input
-									type="checkbox"
-									class="kh-check"
-									aria-label={[line.amount, line.text].filter(Boolean).join(' ')}
-									checked={ticks.have.includes(i)}
-									onchange={(e) => tick('have', i, e.currentTarget.checked)}
-								/>
-							</span>
-							<span class="kh-row__text">
-								<span class="kh-row__title">
-									<span class="amount">{line.amount}</span>{line.text}
+			<FoldCard
+				title="Ingredienser"
+				note={(recipe.ingredientsGuessed ? 'Gissade · ' : '') +
+					`${ticks.have.length} av ${lines.length} framme`}
+			>
+				<ul class="lines">
+					{#each lines as line, i (i)}
+						<li>
+							<label class="kh-row kh-check-row">
+								<span class="kh-row__leading">
+									<input
+										type="checkbox"
+										class="kh-check"
+										aria-label={[line.amount, line.text].filter(Boolean).join(' ')}
+										checked={ticks.have.includes(i)}
+										onchange={(e) => tick('have', i, e.currentTarget.checked)}
+									/>
 								</span>
-							</span>
-						</label>
-					</li>
-				{/each}
-			</ul>
-		</FoldCard>
-	{/if}
+								<span class="kh-row__text">
+									<span class="kh-row__title">
+										<span class="amount">{line.amount}</span>{line.text}
+									</span>
+								</span>
+							</label>
+						</li>
+					{/each}
+				</ul>
+			</FoldCard>
+		{/if}
+
+		{#if steps.length}
+			<FoldCard title="Gör så här" note={stepNote}>
+				<ol class="steps">
+					{#each steps as step, i (i)}
+						{#if step.number}
+							{@const done = ticks.done.includes(i)}
+							{@const time = done ? null : minutes[i]}
+							<li class:done class:current={i === current}>
+								<button type="button" aria-pressed={done} onclick={() => tick('done', i, !done)}>
+									<span class="number">
+										{#if done}<Icon name="check" />{:else}{step.number}{/if}
+									</span>
+									<span class="text">{step.text}</span>
+								</button>
+								{#if time && !timers.some((t) => t.step === i)}
+									<button
+										type="button"
+										class={['kh-btn kh-btn--compact start', i !== current && 'kh-btn--secondary']}
+										onclick={() => startTimer(i, time)}
+									>
+										<Icon name="timer" />Starta {time} min
+									</button>
+								{/if}
+							</li>
+						{:else}
+							<li class="part">{step.text}</li>
+						{/if}
+					{/each}
+				</ol>
+			</FoldCard>
+		{/if}
+	</div>
 
 	{#if steps.length}
-		<FoldCard title="Gör så här" note={stepNote}>
-			<ol class="steps">
-				{#each steps as step, i (i)}
-					{#if step.number}
-						{@const done = ticks.done.includes(i)}
-						{@const time = done ? null : minutes[i]}
-						<li class:done class:current={i === current}>
-							<button type="button" aria-pressed={done} onclick={() => tick('done', i, !done)}>
-								<span class="number">
-									{#if done}<Icon name="check" />{:else}{step.number}{/if}
-								</span>
-								<span class="text">{step.text}</span>
-							</button>
-							{#if time && !timers.some((t) => t.step === i)}
-								<button
-									type="button"
-									class={['kh-btn kh-btn--compact start', i !== current && 'kh-btn--secondary']}
-									onclick={() => startTimer(i, time)}
-								>
-									<Icon name="timer" />Starta {time} min
-								</button>
-							{/if}
-						</li>
-					{:else}
-						<li class="part">{step.text}</li>
-					{/if}
-				{/each}
-			</ol>
-		</FoldCard>
 		<p class="note">
 			Tryck på ett steg när det är klart. Bockarna och stegen finns kvar om du byter app en stund.
 		</p>

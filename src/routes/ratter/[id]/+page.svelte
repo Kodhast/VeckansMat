@@ -90,7 +90,7 @@
 	</div>
 </header>
 
-<main class="kh-page">
+<main class="kh-page kh-cards">
 	<section class="kh-card">
 		{#if category || base || facts.length || vote === 'favorit'}
 			<ul class="kh-pills">
@@ -196,9 +196,6 @@
 
 <style>
 	main {
-		display: flex;
-		flex-direction: column;
-		gap: var(--kh-space-m);
 		padding-block: var(--kh-space-s) var(--kh-space-l);
 	}
 

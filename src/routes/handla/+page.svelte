@@ -390,110 +390,112 @@
 		</section>
 	{/if}
 
-	{#if making}
-		<!-- No notice while the list is being made. -->
-	{:else if listError}
-		<section class="kh-card notice">
-			<p>
-				{listError === 'limit'
-					? 'Appen har använt Claude så mycket som månadens tak tillåter'
-					: 'Claude kunde inte göra listan just nu'}, så här står ingredienserna rätt för rätt som
-				de står i recepten.
-			</p>
-			<button type="button" class="kh-btn kh-btn--outlined kh-btn--compact" onclick={make}>
-				Försök igen
-			</button>
-		</section>
-	{:else if data.changed && notNow[data.weekStart] !== data.basis}
-		<section class="kh-card kh-card--tone notice changed">
-			<h2>Veckan har ändrats</h2>
-			<p>Det du skrivit själv och det som ligger i korgen står kvar när listan uppdateras.</p>
-			<div class="buttons">
-				<button type="button" class="kh-btn kh-btn--primary kh-btn--compact" onclick={make}>
-					Uppdatera listan
+	<div class="kh-cards">
+		{#if making}
+			<!-- No notice while the list is being made. -->
+		{:else if listError}
+			<section class="kh-card notice">
+				<p>
+					{listError === 'limit'
+						? 'Appen har använt Claude så mycket som månadens tak tillåter'
+						: 'Claude kunde inte göra listan just nu'}, så här står ingredienserna rätt för rätt som
+					de står i recepten.
+				</p>
+				<button type="button" class="kh-btn kh-btn--outlined kh-btn--compact" onclick={make}>
+					Försök igen
 				</button>
-				<button
-					type="button"
-					class="kh-btn kh-btn--text kh-btn--compact"
-					onclick={() => (notNow[data.weekStart] = data.basis)}
-				>
-					Inte nu
-				</button>
+			</section>
+		{:else if data.changed && notNow[data.weekStart] !== data.basis}
+			<section class="kh-card kh-card--tone notice changed">
+				<h2>Veckan har ändrats</h2>
+				<p>Det du skrivit själv och det som ligger i korgen står kvar när listan uppdateras.</p>
+				<div class="buttons">
+					<button type="button" class="kh-btn kh-btn--primary kh-btn--compact" onclick={make}>
+						Uppdatera listan
+					</button>
+					<button
+						type="button"
+						class="kh-btn kh-btn--text kh-btn--compact"
+						onclick={() => (notNow[data.weekStart] = data.basis)}
+					>
+						Inte nu
+					</button>
+				</div>
+			</section>
+		{/if}
+
+		{#if making}
+			<div class="kh-card making">
+				<div class="kh-loading"><kh-dots bouncing></kh-dots></div>
+				<p role="status">Claude gör listan …</p>
+				<p class="hint">Räknar om till veckans portioner och slår ihop det som behövs.</p>
 			</div>
-		</section>
-	{/if}
-
-	{#if making}
-		<div class="kh-card making">
-			<div class="kh-loading"><kh-dots bouncing></kh-dots></div>
-			<p role="status">Claude gör listan …</p>
-			<p class="hint">Räknar om till veckans portioner och slår ihop det som behövs.</p>
-		</div>
-	{:else if isEmpty}
-		<section class="kh-card empty">
-			{#if data.dishes.length === 0}
-				<h2>Veckan har inga rätter än</h2>
-				<p class="hint">Skriv in veckan först, så blir listan av rätternas ingredienser.</p>
-				<a href="{resolve('/')}?vecka={data.weekStart}">Till veckan</a>
-			{:else}
-				<h2>Ingen inköpslista för veckan än</h2>
-				<p class="hint">
-					Claude läser veckans rätter, räknar om till rätt antal portioner och slår ihop det som
-					behövs till en lista sorterad efter butikens avdelningar.
-				</p>
-				<p class="hint">
-					{plural(data.dishes.length - onlyName.length, 'rätt har', 'rätter har')} ingredienser.
-					{#if onlyName.length}
-						{plural(onlyName.length, 'rätt har', 'rätter har')} bara namn, och Claude gissar vad som brukar
-						behövas och skriver in det i rätten.
-					{/if}
-				</p>
-				<button type="button" class="kh-btn kh-btn--primary" onclick={make}>
-					<Icon name="suggest" />Gör inköpslistan
-				</button>
-			{/if}
-		</section>
-	{:else}
-		{#if added.length && !groups.has(BY_HAND)}
-			<FoldCard title={BY_HAND} look={HAND_LOOK}>
-				<ul aria-label="Sparas">
-					{#each added as text, i (i)}<li class="pending">{text}</li>{/each}
-				</ul>
-			</FoldCard>
-		{/if}
-		{#each groups as [title, items] (title)}
-			<FoldCard
-				{title}
-				look={looks[title] ?? lookOf(title)}
-				count={items.length}
-				bind:open={() => !folded[title], (open) => fold(title, open)}
-			>
-				<ul>
-					{#if title === BY_HAND}
+		{:else if isEmpty}
+			<section class="kh-card empty">
+				{#if data.dishes.length === 0}
+					<h2>Veckan har inga rätter än</h2>
+					<p class="hint">Skriv in veckan först, så blir listan av rätternas ingredienser.</p>
+					<a href="{resolve('/')}?vecka={data.weekStart}">Till veckan</a>
+				{:else}
+					<h2>Ingen inköpslista för veckan än</h2>
+					<p class="hint">
+						Claude läser veckans rätter, räknar om till rätt antal portioner och slår ihop det som
+						behövs till en lista sorterad efter butikens avdelningar.
+					</p>
+					<p class="hint">
+						{plural(data.dishes.length - onlyName.length, 'rätt har', 'rätter har')} ingredienser.
+						{#if onlyName.length}
+							{plural(onlyName.length, 'rätt har', 'rätter har')} bara namn, och Claude gissar vad som
+							brukar behövas och skriver in det i rätten.
+						{/if}
+					</p>
+					<button type="button" class="kh-btn kh-btn--primary" onclick={make}>
+						<Icon name="suggest" />Gör inköpslistan
+					</button>
+				{/if}
+			</section>
+		{:else}
+			{#if added.length && !groups.has(BY_HAND)}
+				<FoldCard title={BY_HAND} look={HAND_LOOK}>
+					<ul aria-label="Sparas">
 						{#each added as text, i (i)}<li class="pending">{text}</li>{/each}
-					{/if}
-					{#each items as item (item.id)}
-						{@render row(item)}
-					{/each}
-				</ul>
-			</FoldCard>
-		{/each}
+					</ul>
+				</FoldCard>
+			{/if}
+			{#each groups as [title, items] (title)}
+				<FoldCard
+					{title}
+					look={looks[title] ?? lookOf(title)}
+					count={items.length}
+					bind:open={() => !folded[title], (open) => fold(title, open)}
+				>
+					<ul>
+						{#if title === BY_HAND}
+							{#each added as text, i (i)}<li class="pending">{text}</li>{/each}
+						{/if}
+						{#each items as item (item.id)}
+							{@render row(item)}
+						{/each}
+					</ul>
+				</FoldCard>
+			{/each}
 
-		{#if basket.length}
-			<FoldCard
-				title={BASKET}
-				look={BASKET_LOOK}
-				count={basket.length}
-				bind:open={() => !folded[BASKET], (open) => fold(BASKET, open)}
-			>
-				<ul>
-					{#each basket as item (item.id)}
-						{@render row(item)}
-					{/each}
-				</ul>
-			</FoldCard>
+			{#if basket.length}
+				<FoldCard
+					title={BASKET}
+					look={BASKET_LOOK}
+					count={basket.length}
+					bind:open={() => !folded[BASKET], (open) => fold(BASKET, open)}
+				>
+					<ul>
+						{#each basket as item (item.id)}
+							{@render row(item)}
+						{/each}
+					</ul>
+				</FoldCard>
+			{/if}
 		{/if}
-	{/if}
+	</div>
 
 	{#if onlyName.length && !isEmpty && !making}
 		<p class="hint only-name">

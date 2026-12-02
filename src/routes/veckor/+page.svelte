@@ -38,7 +38,7 @@
 
 <AppHeader title="Veckor" subtitle="{data.menus.length} veckor" />
 
-<main>
+<main class="kh-cards">
 	{#if data.menus.length === 0}
 		<EmptyNote>Inga veckor än. När ni har planerat en vecka hamnar den här.</EmptyNote>
 	{:else}
@@ -87,9 +87,6 @@
 		max-width: 40rem;
 		margin: 0 auto;
 		padding: var(--kh-space-l);
-		display: flex;
-		flex-direction: column;
-		gap: var(--kh-space-m);
 	}
 
 	/* A link to a week lands with the week under the header. */

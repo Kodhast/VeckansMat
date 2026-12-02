@@ -60,12 +60,6 @@
 </section>
 
 <style>
-	/* The rows inside go almost to the card's edge, as in android-ui's sections. */
-	.kh-card {
-		padding: var(--kh-space-xs);
-		gap: 0;
-	}
-
 	/* The heading holds the row, so web-ui's tint of an open foldout is set here. */
 	.kh-foldout:has(> h2 > [aria-expanded='true']) {
 		background-color: var(--kh-foldout-surface);
