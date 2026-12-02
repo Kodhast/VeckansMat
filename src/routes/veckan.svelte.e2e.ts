@@ -1,6 +1,14 @@
 import { expect, test, type Locator } from '@playwright/test';
 import { assertSinglePrimaryAction } from '@kodhast/web-ui/prov.js';
-import { countLoads, holdAndDrag, open, reload, saved, writeDay } from '../../test/e2e';
+import {
+	countLoads,
+	fromFabMenu,
+	holdAndDrag,
+	open,
+	reload,
+	saved,
+	writeDay
+} from '../../test/e2e';
 import { mondayOf, shownWeek, swedishToday } from '../lib/weeks';
 
 // D-3: högst en primär handling (fylld knapp eller huvudknappen) synlig när varje prov är klart.
@@ -62,6 +70,23 @@ test('a week is written as quickly as on a note', async ({ page }) => {
 	await page.getByRole('button', { name: 'Middag onsdag: Rester' }).click();
 	await page.getByRole('button', { name: 'Töm raden' }).click();
 	await expect(page.getByRole('button', { name: 'Middag onsdag: tom' })).toBeVisible();
+
+	// Föreslå veckan in the FAB menu on another tab goes to Veckan and asks as its own button does,
+	// since the week has days in it; nothing changes when it is cancelled.
+	await open(page, '/ratter');
+	await fromFabMenu(page, 'Föreslå veckan');
+	await expect(page).toHaveURL('/');
+	const dialog = page.locator('dialog.kh-dialog');
+	await expect(dialog).toHaveAttribute('open');
+	await expect(dialog).toContainText('Föreslå veckan?');
+	await dialog.getByRole('button', { name: 'Avbryt' }).click();
+	await expect(dialog).not.toHaveAttribute('open');
+	await expect(page.getByRole('button', { name: 'Middag måndag: Fiskgratäng' })).toBeVisible();
+	// On Veckan itself it asks in place.
+	await fromFabMenu(page, 'Föreslå veckan');
+	await expect(dialog).toHaveAttribute('open');
+	await dialog.getByRole('button', { name: 'Avbryt' }).click();
+	await expect(dialog).not.toHaveAttribute('open');
 });
 
 test('a day is written with the keyboard alone', async ({ page }) => {

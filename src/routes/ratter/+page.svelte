@@ -8,7 +8,6 @@
 	import Icon from '#lib/Icon.svelte';
 	import Snackbar from '#lib/Snackbar.svelte';
 	import VoteMark from '#lib/VoteMark.svelte';
-	import { useToolbarAction } from '#lib/toolbar.svelte.ts';
 	import { recipeUrl } from '#lib/links.ts';
 	import { nameKey } from '#lib/names.ts';
 	import { byName, byOften, CATEGORIES, categoryLook, matching } from '#lib/recipes.ts';
@@ -17,8 +16,6 @@
 	import type { PageProps, SubmitFunction } from './$types';
 
 	let { data, form }: PageProps = $props();
-
-	useToolbarAction({ label: 'Ny rätt', href: '/ratter/ny' });
 
 	let query = $state('');
 	const orders = [

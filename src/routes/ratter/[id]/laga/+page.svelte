@@ -305,20 +305,21 @@
 </main>
 
 {#if timers.length}
-	<div class="timers">
+	<!-- web-ui's snackbar, one per timer, stacked (Kodhast/android-ui#144). -->
+	<div class="kh-snackbar-host timers">
 		{#each timers as timer (timer.id)}
-			<div class={['timer', timer.rung && 'rung']} role="timer">
-				<Icon name="timer" />
-				<p>
-					<strong>{timer.rung ? 'Klart!' : left(timer)}</strong>
-					<span>Steg {timer.number}</span>
-				</p>
+			<div class={['kh-snackbar', timer.rung && 'rung']} role="timer">
+				<Icon name="timer" class="kh-snackbar__icon" />
+				<span class="kh-snackbar__text">
+					<strong class="kh-text-quantity">{timer.rung ? 'Klart!' : left(timer)}</strong> · Steg
+					{timer.number}
+				</span>
 				{#if timer.rung}<span class="visually-hidden" role="alert">
 						Timern för steg {timer.number} är klar
 					</span>{/if}
 				<button
 					type="button"
-					class="kh-btn kh-btn--secondary kh-btn--compact"
+					class="kh-snackbar__action"
 					aria-label="{timer.rung ? 'Stäng' : 'Stoppa'} timern för steg {timer.number}"
 					onclick={() => stopTimer(timer.id)}
 				>
@@ -504,60 +505,26 @@
 		font-weight: 700;
 	}
 
+	/* The snackbars stack, 8 apart. */
 	.timers {
-		position: fixed;
-		left: 1rem;
-		right: 1rem;
-		bottom: calc(1.25rem + env(safe-area-inset-bottom));
-		z-index: 3;
-		max-width: 38rem;
-		margin: 0 auto;
-		display: flex;
 		flex-direction: column;
-		gap: 0.5rem;
-	}
-
-	.timer {
-		min-height: 4rem;
-		padding: 0 0.5rem 0 1.25rem;
-		box-sizing: border-box;
-		border-radius: 2rem;
-		background: var(--kh-inverse-surface);
-		color: var(--kh-inverse-on-surface);
-		box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
-		display: flex;
 		align-items: center;
-		gap: 0.75rem;
+		gap: var(--kh-space-s);
 	}
 
-	.timer :global(svg) {
-		flex-shrink: 0;
-		color: var(--kh-inverse-primary);
+	/* The app's timer icon is drawn with strokes. */
+	.timers :global(.kh-snackbar__icon) {
+		fill: none;
 	}
 
-	.timer p {
-		flex: 1;
-		margin: 0;
-		display: flex;
-		flex-direction: column;
-	}
-
-	.timer strong {
-		font-size: 1.375rem;
-		font-variant-numeric: tabular-nums;
-	}
-
-	.timer p span {
-		font-size: 0.75rem;
-		opacity: 0.8;
-	}
-
+	/* A timer that has rung takes the app's tone. */
 	.rung {
-		background: var(--kh-primary);
-		color: var(--kh-on-primary);
+		background: var(--kh-primary-container);
+		color: var(--kh-on-primary-container);
 	}
 
-	.rung :global(svg) {
-		color: inherit;
+	.rung :global(.kh-snackbar__icon),
+	.rung .kh-snackbar__action {
+		color: var(--kh-primary);
 	}
 </style>

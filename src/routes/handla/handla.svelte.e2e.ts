@@ -1,6 +1,15 @@
 import { expect, test, type Page } from '@playwright/test';
 import { assertSinglePrimaryAction } from '@kodhast/web-ui/prov.js';
-import { countLoads, holdAndDrag, open, reload, saved, swipeAt, writeDay } from '../../../test/e2e';
+import {
+	countLoads,
+	fromFabMenu,
+	holdAndDrag,
+	open,
+	reload,
+	saved,
+	swipeAt,
+	writeDay
+} from '../../../test/e2e';
 import { shownWeek, swedishToday } from '../../lib/weeks';
 
 // D-3: högst en primär handling (fylld knapp eller huvudknappen) synlig när varje prov är klart.
@@ -26,7 +35,12 @@ test('the week shopping list is made from the dishes and ticked off in the store
 
 	await open(page, '/handla');
 	await expect(page.getByText('1 rätt har bara namn')).toBeVisible();
-	await page.getByRole('button', { name: 'Gör inköpslistan' }).click();
+	// Tonal beside the FAB, which is the view's one filled button (D-3, Kodhast/android-ui#144).
+	const makeList = page.getByRole('button', { name: 'Gör inköpslistan' });
+	await expect(makeList).toHaveClass(/\bkh-btn\b/);
+	await expect(makeList).not.toHaveClass(/kh-btn--primary/);
+	await assertSinglePrimaryAction(page);
+	await makeList.click();
 
 	// Claude's list, under the store's sections in their order, with what is likely at home last.
 	await expect(page.getByRole('heading', { level: 2 })).toHaveText([
@@ -61,8 +75,9 @@ test('the week shopping list is made from the dishes and ticked off in the store
 	await page.locator('.kh-snackbar').getByRole('button', { name: 'Ångra' }).click();
 	await expect(page.getByRole('checkbox', { name: 'Salt' })).not.toBeChecked();
 
-	// Items written by hand, two in a row from the add button, stay when the list is made again.
-	await page.getByRole('button', { name: 'Lägg till en vara', exact: true }).click();
+	// Items written by hand, two in a row from the FAB menu, stay when the list is made again.
+	await fromFabMenu(page, 'Lägg till en vara');
+	await expect(page).toHaveURL('/handla');
 	const field = page.getByRole('textbox', { name: 'Lägg till en vara' });
 	await field.fill('Kaffe');
 	await page.keyboard.press('Enter');
@@ -271,7 +286,12 @@ test('a list made before the week changed offers to be updated', async ({ page }
 
 	await saved(page);
 	await reload(page);
-	await page.getByRole('button', { name: 'Uppdatera listan' }).click();
+	// Tonal beside the FAB, and Inte nu as before (D-3).
+	const update = page.getByRole('button', { name: 'Uppdatera listan' });
+	await expect(update).not.toHaveClass(/kh-btn--primary/);
+	await expect(page.getByRole('button', { name: 'Inte nu' })).toHaveClass(/kh-btn--text/);
+	await assertSinglePrimaryAction(page);
+	await update.click();
 	await expect(changed).toHaveCount(0);
 	await expect(page.getByRole('checkbox', { name: 'Till linsgryta i handlaprovet' })).toBeVisible();
 });

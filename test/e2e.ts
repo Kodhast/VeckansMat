@@ -29,6 +29,18 @@ async function ready(page: Page) {
 	await expect(page.locator('html[data-ready]')).toHaveCount(1);
 }
 
+/** The choices in the FAB menu, the same on every tab, in their order. */
+export const FAB_CHOICES = ['Lägg till en vara', 'Ny rätt', 'Föreslå veckan'];
+
+/** Opens the FAB menu beside the tabs and picks a choice in it. */
+export async function fromFabMenu(page: Page, choice: string) {
+	await page.locator('kh-toolbar').getByRole('button', { name: 'Lägg till', exact: true }).click();
+	const menu = page.locator('#fab-menu');
+	await menu.getByText(choice, { exact: true }).click();
+	// A choice closes the menu, which fades out before it is gone.
+	await expect(menu).toBeHidden();
+}
+
 /** Reads a recipe from a link or text on Nytt recept. */
 export async function read(page: Page, text: string) {
 	await page.getByLabel('Länk eller recepttext').fill(text);

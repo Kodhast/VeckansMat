@@ -105,10 +105,12 @@
 </script>
 
 <script lang="ts">
-	let { name }: { name: IconName } = $props();
+	// A class from web-ui where the icon has a place of its own, such as kh-snackbar__icon.
+	let { name, class: className }: { name: IconName; class?: string } = $props();
 </script>
 
 <svg
+	class={className}
 	width="24"
 	height="24"
 	viewBox="0 0 24 24"

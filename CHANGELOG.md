@@ -3,6 +3,12 @@
 Det hushållet märker, en rad per ändring. Versionen höjs i PR:en som gör ändringen
 (se `.claude/skills/release/SKILL.md`).
 
+## 0.28.0
+
+- Plusknappen bredvid flikarna finns på alla fyra flikar och är samma meny överallt (web-ui 3.11.0 → 3.12.0, Kodhast/android-ui#144): Lägg till en vara (öppnar raden i Handla), Ny rätt och Föreslå veckan (går till Veckan och föreslår, eller frågar först om veckan redan har rätter).
+- Handla: Uppdatera listan och Gör inköpslistan är tonade knappar, så att plusknappen är vyns enda fyllda.
+- Laga: timrarna är appens vanliga meddelanden, staplade längst ned med timerikon och tiden i stora siffror; en klar timer lyser i appens gula ton.
+
 ## 0.27.0
 
 - Kontomenyn beter sig som i de andra Kodhäst-apparna (web-ui 3.9.0 → 3.11.0, Kodhast/android-ui#142): menyn tonar in och växer, och Inställningar och Om glider in från höger över flikarna och ut igen. Pilen i Inställningar och Om går ett steg bakåt i historiken (som webbläsarens bakåt) i stället för att lägga till en ny sida, eller till Veckan om vyn öppnades för sig. Rubriken i Om är "Om Veckans mat". Logga ut finns bara i kontomenyn; knappen i Inställningar är borttagen.

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { assertSinglePrimaryAction } from '@kodhast/web-ui/prov.js';
-import { open, read, SITE } from '../../../../test/e2e';
+import { fromFabMenu, open, read, SITE } from '../../../../test/e2e';
 
 // D-3: högst en primär handling (fylld knapp eller huvudknappen) synlig när varje prov är klart.
 test.afterEach(async ({ page }) => assertSinglePrimaryAction(page));
@@ -10,7 +10,7 @@ test.afterEach(async ({ page }) => assertSinglePrimaryAction(page));
 
 test('a recipe is read from a link, checked and saved', async ({ page }) => {
 	await open(page, '/ratter');
-	await page.getByRole('link', { name: 'Ny rätt' }).click();
+	await fromFabMenu(page, 'Ny rätt');
 	await expect(page).toHaveURL('/ratter/ny');
 	await read(page, `${SITE}/pumpasoppa`);
 

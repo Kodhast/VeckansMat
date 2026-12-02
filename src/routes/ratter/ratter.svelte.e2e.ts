@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { assertSinglePrimaryAction } from '@kodhast/web-ui/prov.js';
-import { open, reload } from '../../../test/e2e';
+import { fromFabMenu, open, reload } from '../../../test/e2e';
 
 // D-3: högst en primär handling (fylld knapp eller huvudknappen) synlig när varje prov är klart.
 test.afterEach(async ({ page }) => assertSinglePrimaryAction(page));
@@ -246,13 +246,16 @@ test('the last dish can be scrolled up above the menu and tapped', async ({ page
 	await expect(page).toHaveURL(/\/ratter\/\d+$/);
 });
 
-test('the plus button on Rätter opens Ny rätt', async ({ page }) => {
+test('Ny rätt in the FAB menu opens Nytt recept, from Rätter and from another tab', async ({
+	page
+}) => {
 	await open(page, '/ratter');
-	await page.getByRole('link', { name: 'Ny rätt' }).click();
+	await fromFabMenu(page, 'Ny rätt');
 	await expect(page).toHaveURL('/ratter/ny');
-	// The button belongs to Rätter, so the other views have none.
+	// The menu is the same on every tab (Kodhast/android-ui#144).
 	await open(page, '/veckor');
-	await expect(page.getByRole('link', { name: 'Ny rätt' })).toHaveCount(0);
+	await fromFabMenu(page, 'Ny rätt');
+	await expect(page).toHaveURL('/ratter/ny');
 });
 
 test('a favourite has a thumb up in Rätter and on its page', async ({ page }) => {

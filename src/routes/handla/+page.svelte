@@ -4,7 +4,7 @@
 	import type { Fields } from '#lib/actions.ts';
 	import { Answers } from '#lib/answers.svelte.ts';
 	import AddItemSheet from '#lib/AddItemSheet.svelte';
-	import { useToolbarAction } from '#lib/toolbar.svelte.ts';
+	import { onFabRequest } from '#lib/fabMenu.ts';
 	import FoldCard from '#lib/FoldCard.svelte';
 	import Icon from '#lib/Icon.svelte';
 	import ItemSheet from '#lib/ItemSheet.svelte';
@@ -40,7 +40,7 @@
 	// Items written in but not yet saved, per week.
 	let adding = $state<Record<string, string[]>>({});
 	let addOpen = $state(false);
-	useToolbarAction({ label: 'Lägg till en vara', onclick: () => (addOpen = true) });
+	onFabRequest('add-item', () => (addOpen = true));
 	// Per week, so that the other week shows its own list meanwhile.
 	let makingWeeks = $state<Record<string, boolean>>({});
 	let making = $derived(!!makingWeeks[data.weekStart]);
@@ -409,7 +409,7 @@
 			<h2>Veckan har ändrats</h2>
 			<p>Det du skrivit själv och det som ligger i korgen står kvar när listan uppdateras.</p>
 			<div class="buttons">
-				<button type="button" class="kh-btn kh-btn--primary kh-btn--compact" onclick={make}>
+				<button type="button" class="kh-btn kh-btn--compact" onclick={make}>
 					Uppdatera listan
 				</button>
 				<button
@@ -448,7 +448,7 @@
 						behövas och skriver in det i rätten.
 					{/if}
 				</p>
-				<button type="button" class="kh-btn kh-btn--primary" onclick={make}>
+				<button type="button" class="kh-btn" onclick={make}>
 					<Icon name="suggest" />Gör inköpslistan
 				</button>
 			{/if}
