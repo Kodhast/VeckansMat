@@ -33,5 +33,6 @@ med `/adr` i Claude Code.
 | [0026](0026-web-ui-i-stallet-for-m3e.md)           | web-ui i stället för m3e                        | Beslutat                                          |
 | [0027](0027-mangd-for-hand.md)                     | En mängd ändrad för hand ligger kvar            | Beslutat                                          |
 | [0028](0028-access-token-i-appen.md)               | Appen kontrollerar Access-token själv           | Beslutat                                          |
-| [0029](0029-rostfragan-forsvinner.md)              | Röstfrågan försvinner, gemensam röstknapp       | Beslutat                                          |
+| [0029](0029-rostfragan-forsvinner.md)              | Röstfrågan försvinner, gemensam röstknapp       | Beslutat, avbockade rätter 0031                   |
 | [0030](0030-cloudflare-skills-fran-pluginen.md)    | Cloudflares skills från pluginen                | Beslutat                                          |
+| [0031](0031-rosten-pa-avbockade-ratter.md)         | Rösten syns på avbockade rätter                 | Beslutat                                          |
