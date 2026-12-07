@@ -5,6 +5,16 @@ skrivs vad som provats, varför, och hur det gick. Nyast överst. Hur
 styrningen är uppbyggd just nu står i
 [beslut 0008](beslut/0008-claude-code-uppsattning.md).
 
+## 2026-12-07 – Modellregeln på ett ställe
+
+**Vad:** Modellstycket i CLAUDE.md och Fable-raden i `/refine-issue` pekar nu bara på pluginens
+skill `android:ai-model-choice`, och ärlighetsregeln står i ägarens användarinställningar i stället
+för här (Kodhast/claude-android#117).
+
+**Varför så:** Skillen ändrades 2026-12-04 (Fable bara när ägaren själv ber om det), men CLAUDE.md
+sa fortfarande "ok när det behövs". CLAUDE.md läses alltid, så den gamla regeln vann. Lärdomen: en
+regel som kopieras till filer som alltid läses glider isär från källan – peka, kopiera inte.
+
 ## 2026-11-10 – Ärliga svar, en spärr som aldrig frågade och en kortare start
 
 **Vad:** CLAUDE.md fick regeln Ärliga svar (ägarens beslut, samma rad i alla projekt), och

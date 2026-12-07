@@ -28,9 +28,6 @@ föreslå en ny ADR i stället (`/adr`).
   Migreringar körs lokalt innan de körs skarpt.
 - **Claude-anrop mockas i tester.** Riktiga anrop bara som manuellt prov.
 - **Påstå aldrig att något fungerar innan du kört det.**
-- **Ärliga svar:** säg emot när ägaren har fel, och varför. Inget beröm, inga
-  artighetsfraser eller ursäkter, ingen utfyllnad. Säg vad som inte är kontrollerat,
-  och mjuka inte upp ett nej.
 
 ## Språk
 
@@ -39,13 +36,7 @@ gränssnitt, `docs/`, commit-meddelanden, issues och PR:er.
 
 ## Modellval
 
-- Opus 5.5 (`claude-opus-5-5`) är standard för sessionen och varje agent.
-- Fable 5.2 (`claude-fable-5-2`) är ok när det behövs – svår arkitektur eller design,
-  knepiga integrationer, långa agentuppgifter, buggar Opus inte klarat – men används
-  försiktigt för kostnadens skull: medium eller high effort, aldrig max eller fast mode.
-- Säg varför och vilken effort innan du byter till Fable 5.2. Planera med Fable,
-  genomför med Opus när det går.
-- Fable 5.1 används inte längre.
+Skill `android:ai-model-choice` (enda källan) – för sessionen och varje agent.
 
 ## Arbetssätt
 
