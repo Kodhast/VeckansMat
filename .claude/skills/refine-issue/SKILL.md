@@ -41,12 +41,12 @@ godkänd för ny GUI. Gäller en punkt inte, skriv varför. Testplanen delas i *
 **Agent · modell · effort** efter uppgiftens komplexitet, Opus 5.5 som standard (CLAUDE.md →
 Modellval, skill `android:ai-model-choice`):
 
-| Uppgift                                                   | Modell                  |
-| --------------------------------------------------------- | ----------------------- |
-| Uppslag, läsning, loggar                                  | Haiku                   |
-| Små avgränsade ändringar – en fil, en komponent, ett test | Sonnet                  |
-| Flera lager, datamodell, migrering, prompter, granskning  | Opus                    |
-| Väldigt komplexa issues – skälet och effort i issuet      | Fable 5.2 · medium/high |
+| Uppgift                                                   | Modell               |
+| --------------------------------------------------------- | -------------------- |
+| Uppslag, läsning, loggar                                  | Haiku                |
+| Små avgränsade ändringar – en fil, en komponent, ett test | Sonnet               |
+| Flera lager, datamodell, migrering, prompter, granskning  | Opus                 |
+| Fable 5.2 bara när ägaren själv ber om det                | se `ai-model-choice` |
 
 Titel: `<område>: <sammanfattning>`. Planen visas och godkänns i issuet, inte som ett utkast i
 chatten.
