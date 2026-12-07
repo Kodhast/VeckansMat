@@ -12,6 +12,10 @@ updates:
       # Node types follow the Node major in .nvmrc, which is bumped deliberately.
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
+      # Version 9 flyttar adapterns Worker och går förbi src/worker.js, som bär erbjudandens-cronen.
+      # Stanna på 8 tills issue 236 är avgjort.
+      - dependency-name: '@sveltejs/adapter-cloudflare'
+        update-types: ['version-update:semver-major']
     commit-message:
       prefix: 'Beroenden'
 
