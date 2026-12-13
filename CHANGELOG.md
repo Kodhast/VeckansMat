@@ -3,6 +3,10 @@
 Det hushållet märker, en rad per ändring. Versionen höjs i PR:en som gör ändringen
 (se `.claude/skills/release/SKILL.md`).
 
+## 0.29.1
+
+- Röstknappens mitten (Ok) är grå i stället för temats färg, så att den inte ser ut som Ny favorit (web-ui 3.13.0 → 3.14.0, Kodhast/web-ui#49). Ny favorit och Aldrig mer är oförändrade.
+
 ## 0.29.0
 
 - Veckan: en avbockad rätt visar alltid röstknappen med rättens röst, så att den går att ändra, också en rätt ni ätit förut. Utan bock frågar Veckan som förut bara om nya rätter, till och med dagen efter.
