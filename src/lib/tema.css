@@ -60,7 +60,7 @@
 	--kh-toolbar: #2d2a24;
 	--kh-on-toolbar: #f3ede3;
 	--kh-surface-container-high: #ffffff;
-	/* The vote's faces (ADR 0029): a quiet green and red, the middle one in the theme's colour. */
+	/* The vote's faces (ADR 0029): a quiet green and red; the middle one is web-ui's neutral grey. */
 	--kh-vote-up: #1e6b3d;
 	--kh-vote-up-container: #d6ecdc;
 	--kh-vote-down: #9c2b23;
