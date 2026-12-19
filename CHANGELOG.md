@@ -3,6 +3,10 @@
 Det hushållet märker, en rad per ändring. Versionen höjs i PR:en som gör ändringen
 (se `.claude/skills/release/SKILL.md`).
 
+## 0.29.2
+
+- Texten följer inte längre telefonens textstorlek. Med taggen växte appens egen text men inte korten, knapparna och raderna från web-ui, så storlekarna blandades. Nu ser appen likadan ut oavsett inställning, som de andra webbapparna (beslut i Kodhast/web-ui#53).
+
 ## 0.29.1
 
 - Röstknappens mitten (Ok) är grå i stället för temats färg, så att den inte ser ut som Ny favorit (web-ui 3.13.0 → 3.14.0, Kodhast/web-ui#49). Ny favorit och Aldrig mer är oförändrade.
