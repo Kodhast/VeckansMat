@@ -219,6 +219,6 @@
 
 	/* Room at the end of a view, so its last row can be scrolled up above the toolbar. */
 	.content.floating {
-		padding-bottom: calc(var(--kh-toolbar-clearance) + env(safe-area-inset-bottom));
+		padding-bottom: var(--kh-toolbar-clearance);
 	}
 </style>

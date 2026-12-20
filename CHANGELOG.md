@@ -3,6 +3,12 @@
 Det hushållet märker, en rad per ändring. Versionen höjs i PR:en som gör ändringen
 (se `.claude/skills/release/SKILL.md`).
 
+## 0.30.0
+
+- Texten följer telefonens textstorlek igen, och korten, knapparna och raderna växer med den (web-ui 3.14.0 → 3.16.0, Kodhast/web-ui#52, #53, #54). Det här backar 0.29.2, som aldrig släpptes: taggen `text-scale` är tillbaka i `app.html`.
+- Portionskortet i Laga låter texten krympa i stället för att trycka ut stegaren vid stor text.
+- Verktygsraden längst ned räknar telefonens nedre kant en gång, inte två (web-ui 3.16.0).
+
 ## 0.29.2
 
 - Texten följer inte längre telefonens textstorlek. Med taggen växte appens egen text men inte korten, knapparna och raderna från web-ui, så storlekarna blandades. Nu ser appen likadan ut oavsett inställning, som de andra webbapparna (beslut i Kodhast/web-ui#53).

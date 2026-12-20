@@ -370,6 +370,8 @@
 
 	.portions p {
 		margin: 0;
+		flex-shrink: 1;
+		min-inline-size: 0;
 		display: flex;
 		flex-direction: column;
 		gap: 0.125rem;
