@@ -13,7 +13,7 @@ in och $10 ut, och månadstaket är $5 (0006).
 
 ## Beslut
 
-- **Ett anrop per vecka.** Claude Sonnet 5.5 (`MENU_MODEL`) får hela samlingen med taggar, hur
+- **Ett anrop per vecka.** Claude Sonnet 5.6 (`MENU_MODEL`, 5.5 till 2026-12-21) får hela samlingen med taggar, hur
   många gånger och vilken vecka varje rätt senast åts, de åtta senaste veckorna dag för dag,
   husets regler, vilka som äter med sina krav, veckans önskan, det som redan står i veckan och
   vilka dagar som ska fyllas. Svaret är strukturerad data: rätt, ett kort skäl och två
@@ -42,6 +42,8 @@ in och $10 ut, och månadstaket är $5 (0006).
   sållas bort i koden, som det som valts bort. Det man skriver in själv styr man alltid.
 - **Medel effort.** Evalen gav 99,8 % med medel och 95 % med låg, och låg föreslog en gång fisk
   till den som inte äter fisk. Medel tar 15–20 sekunder och kostar ungefär 3 cent per vecka.
+  Siffrorna är från Sonnet 5.5. Med 5.6 och medel gav evalen 99,8 % (2026-12-21) mot 99,0 % för
+  den senast sparade körningen med 5.5, med samma tid och kostnad. Låg är inte provad med 5.6.
 - **Prompt caching** på hushållets material (samlingen, veckorna och reglerna), som är lika
   mellan anropen tills något ändras. Systemprompten och materialet är över 512 tokens, det
   minsta Sonnet 5.5 cachar. En andra fråga inom fem minuter, som tre nya rätter för en dag,

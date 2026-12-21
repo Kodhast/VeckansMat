@@ -25,7 +25,7 @@
 	// The key is a secret, ANTHROPIC_API_KEY, set on each Worker. See docs/beslut/0006-claude-i-appen.md.
 	"vars": {
 		"RECIPE_MODEL": "claude-haiku-5-5",
-		"MENU_MODEL": "claude-sonnet-5-5",
+		"MENU_MODEL": "claude-sonnet-5-6",
 		"SHOPPING_MODEL": "claude-haiku-5-5",
 		"CATEGORY_MODEL": "claude-haiku-5-5",
 		"OFFER_MODEL": "claude-haiku-5-5",
@@ -40,7 +40,7 @@
 			"browser": { "binding": "BROWSER" },
 			"vars": {
 				"RECIPE_MODEL": "claude-haiku-5-5",
-				"MENU_MODEL": "claude-sonnet-5-5",
+				"MENU_MODEL": "claude-sonnet-5-6",
 				"SHOPPING_MODEL": "claude-haiku-5-5",
 				"CATEGORY_MODEL": "claude-haiku-5-5",
 				"OFFER_MODEL": "claude-haiku-5-5",

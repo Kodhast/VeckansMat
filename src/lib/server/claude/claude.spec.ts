@@ -142,30 +142,30 @@ describe('the cost', () => {
 			cache_read_input_tokens: 1e6
 		};
 		// Sonnet: $2 per million in, a quarter more to write the cache and a tenth to read it.
-		expect(costUsd('claude-sonnet-5-5', cached)).toBeCloseTo(2.5 + 0.2);
+		expect(costUsd('claude-sonnet-5-6', cached)).toBeCloseTo(2.5 + 0.2);
 	});
 
 	it('of a model without a price is counted high, so the cap holds', () => {
 		expect(costUsd('claude-okand', usage(1e6, 0))).toBeGreaterThan(
-			costUsd('claude-sonnet-5-5', usage(1e6, 0))
+			costUsd('claude-sonnet-5-6', usage(1e6, 0))
 		);
 	});
 });
 
 describe('a call for a purpose', () => {
 	it('uses the model the app is set to for it', async () => {
-		env.MENU_MODEL = 'claude-sonnet-5-5';
+		env.MENU_MODEL = 'claude-sonnet-5-6';
 		env.SHOPPING_MODEL = 'claude-haiku-5-5';
 		const { client, create } = fakeClaude();
 		const unmodelled = { max_tokens: 100, messages: params.messages };
 		await askFor('menu', db, client)(unmodelled);
 		await askFor('shopping', db, client)(unmodelled);
 		expect(create.mock.calls.map(([sent]) => sent.model)).toEqual([
-			'claude-sonnet-5-5',
+			'claude-sonnet-5-6',
 			'claude-haiku-5-5'
 		]);
 		expect((await logged()).map((row) => [row.purpose, row.model])).toEqual([
-			['menu', 'claude-sonnet-5-5'],
+			['menu', 'claude-sonnet-5-6'],
 			['shopping', 'claude-haiku-5-5']
 		]);
 	});
@@ -185,10 +185,10 @@ describe('an answer in JSON', () => {
 			super(reason);
 		}
 	}
-	const answering = (text: string) =>
+	const answering = (text: string, stopReason = 'end_turn') =>
 		vi.fn<Ask>().mockResolvedValue({
 			content: [{ type: 'text', text }],
-			stop_reason: 'end_turn',
+			stop_reason: stopReason,
 			usage: usage(1, 1)
 		} as unknown as Anthropic.Message);
 	const reason = (send: Ask, list?: string) =>
@@ -215,5 +215,11 @@ describe('an answer in JSON', () => {
 		expect(await reason(answering('{"rows":{}}'), 'rows')).toBe('failed');
 		expect(await reason(vi.fn<Ask>().mockRejectedValue(new ClaudeLimitError()))).toBe('limit');
 		expect(await reason(vi.fn<Ask>().mockRejectedValue(new Error('down')))).toBe('failed');
+	});
+
+	it('fails when the answer never matched the schema, even when it can be parsed', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const send = answering('{"rows":[1]}', 'schema_enforcement_failed');
+		expect(await reason(send, 'rows')).toBe('failed');
 	});
 });

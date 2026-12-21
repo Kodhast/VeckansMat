@@ -3,6 +3,10 @@
 Det hushållet märker, en rad per ändring. Versionen höjs i PR:en som gör ändringen
 (se `.claude/skills/release/SKILL.md`).
 
+## 0.30.1
+
+- Veckan föreslås av en nyare version av Claude (Sonnet 5.6).
+
 ## 0.30.0
 
 - Texten följer telefonens textstorlek igen, och korten, knapparna och raderna växer med den (web-ui 3.14.0 → 3.16.0, Kodhast/web-ui#52, #53, #54). Det här backar 0.29.2, som aldrig släpptes: taggen `text-scale` är tillbaka i `app.html`.

@@ -368,3 +368,13 @@ knappar ingen hanterare, så trycket kunde gå förlorat. Felet återskapades ge
 **Vad som ändrades:** hjälparen `reload(page)` i `test/e2e.ts` sparar, laddar om och väntar på
 `data-ready`, precis som `open`. Alla e2e-test använder den. Regeln för instabila tester står i
 skill `android:arbetsregler`: kör inte om, och fråga ägaren om ett issue som gör testet stabilt.
+
+## 2026-12-21 – Ett modellbyte mäts, och felen läses
+
+**Vad:** Veckoförslaget gick från Sonnet 5.5 till 5.6 (#248) först efter en full menyeval: 99,8 %
+mot 99,0 %, för $0,54 mot $0,55. De två fel som blev kvar var inte modellens. Regeln för
+vegetarianer letar efter ordet "biff" och fällde "Bönbiffar" som kött.
+
+**Varför så:** Siffran säger om det blev sämre, men bara svaren säger varför. Skillnaden är en
+körning per modell, så den visar att 5.6 inte är sämre här, inte att den är bättre. Lärdomen:
+läs de fällda svaren innan prompten eller modellen får skulden, regeln kan vara det som är fel.

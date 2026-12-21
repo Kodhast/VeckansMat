@@ -17,6 +17,8 @@ export type Ask = (
  */
 const PRICES: Record<string, { input: number; output: number }> = {
 	'claude-haiku-5-5': { input: 0.1, output: 0.5 },
+	'claude-sonnet-5-6': { input: 2, output: 10 },
+	// Kept so that an eval can compare with the model before (MENU_MODEL).
 	'claude-sonnet-5-5': { input: 2, output: 10 }
 };
 // A model missing above is counted at the highest price, so the cap still holds.
@@ -105,6 +107,12 @@ export async function askJson<List extends string = never>(
 	} catch (e) {
 		if (e instanceof ClaudeLimitError) throw fail('limit');
 		console.error(`Claude could not answer: ${what}`, e);
+		throw fail('failed');
+	}
+	// The answer never came to match the schema, so it is not used even when it can be parsed. The
+	// SDK's type does not know this stop reason yet.
+	if ((message.stop_reason as string) === 'schema_enforcement_failed') {
+		console.error(`Claude's answer did not match the schema: ${what}`);
 		throw fail('failed');
 	}
 	const text = message.content.find((block) => block.type === 'text')?.text;
