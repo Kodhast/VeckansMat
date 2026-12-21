@@ -13,7 +13,7 @@ in och $10 ut, och månadstaket är $5 (0006).
 
 ## Beslut
 
-- **Ett anrop per vecka.** Claude Sonnet 5.5 (`MENU_MODEL`) får hela samlingen med taggar, hur
+- **Ett anrop per vecka.** Claude Sonnet 5.6 (`MENU_MODEL`, 5.5 till 2026-12-21) får hela samlingen med taggar, hur
   många gånger och vilken vecka varje rätt senast åts, de åtta senaste veckorna dag för dag,
   husets regler, vilka som äter med sina krav, veckans önskan, det som redan står i veckan och
   vilka dagar som ska fyllas. Svaret är strukturerad data: rätt, ett kort skäl och två

@@ -16,7 +16,7 @@ import { liveClaude, type Effort } from '../live';
 import { report, score, type Scored } from '../report';
 import { CASES, COLLECTION, type Case } from './cases';
 
-const MODEL = process.env.MENU_MODEL ?? 'claude-sonnet-5-5';
+const MODEL = process.env.MENU_MODEL ?? 'claude-sonnet-5-6';
 // To compare efforts without changing the app.
 const EFFORT = process.env.MENU_EFFORT as Effort;
 const RESULTS = new URL('results/latest.json', import.meta.url);
