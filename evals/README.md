@@ -5,7 +5,7 @@ API:et. Hur en eval körs och bedöms står i mappens README. Det här gäller a
 
 ## Köra billigt
 
-Evalerna kostar riktiga pengar, mest `eval:meny` med Sonnet (ungefär 45 cent för
+Evalerna kostar riktiga pengar, mest `eval:meny` med Sonnet (ungefär 55 cent för
 en full körning). Därför:
 
 - **Prova med några fall** medan något byggs: `npm run eval:meny -- -t <fall>`.
