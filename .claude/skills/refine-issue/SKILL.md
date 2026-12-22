@@ -38,22 +38,4 @@ godkänd för ny GUI. Gäller en punkt inte, skriv varför. Testplanen delas i *
 **Playwright**, och dess kommandon är issuets Verifiering. Omfånget skrivs både som **Inom omfång**
 (i Föreslaget upplägg) och **Utanför omfång**.
 
-**Agent · modell · effort** efter uppgiftens komplexitet, Opus 5.6 som standard (CLAUDE.md →
-Modellval, skill `android:ai-model-choice`):
-
-| Uppgift                                                   | Modell               |
-| --------------------------------------------------------- | -------------------- |
-| Uppslag, läsning, loggar                                  | Haiku                |
-| Små avgränsade ändringar – en fil, en komponent, ett test | Sonnet               |
-| Flera lager, datamodell, migrering, prompter, granskning  | Opus                 |
-| Fable 5.2 bara när ägaren själv ber om det                | se `ai-model-choice` |
-
-Titel: `<område>: <sammanfattning>`. Planen visas och godkänns i issuet, inte som ett utkast i
-chatten.
-
-## Efter ägarens ok
-
-Uppdatera issuet med svaren på de öppna frågorna, sätt etiketten `plan-godkänd` och skriv en
-kommentar: var och när ägaren godkände, med ägarens ord. Finns redan en PR, kör om kontrollen
-**Plan godkänd** efteråt; den läser etiketten när den körs. Erbjud sedan `/implement-issue`, gärna
-i en ny session så att genomförandet får ren kontext med issuet som underlag.
+**Agent · modell · effort** efter skill `android:ai-model-choice` (enda källan).
