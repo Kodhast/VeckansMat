@@ -60,6 +60,13 @@
 					'Claude föreslår en vara hos Coop för var och en. Första gången tar det någon minut.',
 				button: 'Välj varor hos Coop'
 			};
+		const old = rows.filter((row) => choiceOf(row.text)?.isOld).length;
+		if (old && data.columns.includes('price'))
+			return {
+				title: `${plural(old, 'pris', 'priser')} från Coop är gamla`,
+				detail: 'De läses om när du öppnar varorna.',
+				button: 'Hämta nya priser'
+			};
 		const [check, none] = [count('check'), count('none')];
 		return {
 			title: check

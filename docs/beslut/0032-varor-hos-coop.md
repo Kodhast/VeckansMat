@@ -15,6 +15,7 @@ avdelningarna.
 - **Avdelningssidorna läses i Cloudflares webbläsare**, som erbjudandena i beslut 0023. Det sidan
   själv får från Coop läses av ett skript som lagts in före sidans egna. Appen använder aldrig
   Coops nyckel eller söksidor. Bilder och typsnitt laddas inte.
+  Webbläsaren lämnas öppen mellan stegen, eftersom gratisnivån startar högst en ny var 20:e sekund.
 - **Butiken kommer av postnumret.** Appen skriver det i Coops egen ruta "Var är du?", som visas när
   en vara läggs i en anonym korg. Korgens kakor sparas och ger samma butik vid nästa läsning. De
   hämtas om efter 30 dagar, eller när Coop visar en annan butik. Appen loggar aldrig in, och korgen
@@ -29,7 +30,9 @@ avdelningarna.
   behåller sitt nummer men hamnar under "Titta extra på".
 - **Priset är per förpackning, eller per kilo för lösvikt**, utan kampanjer. Ingen radsumma: då
   måste appen räkna ut antal förpackningar ur till exempel "2 msk olivolja".
-- **Priser gäller i en vecka.** Därefter läses avdelningen om nästa gång listan gås igenom.
+- **Priser gäller i en vecka.** Därefter säger "Gå igenom listan" att de är gamla, och avdelningen
+  läses om när Varor hos Coop öppnas. Listan går att skicka ändå. Samma sak gäller priserna från
+  den förra butiken när postnumret ändras.
 - Postnummer, butik och kakor ligger bara i databasen, aldrig i repot.
 
 ## Följder

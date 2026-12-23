@@ -47,9 +47,9 @@
 	});
 
 	// What is marked stays in sight whatever is searched for.
-	let products = $derived(marked ? [marked, ...found.filter((p) => p.ean !== marked?.ean)] : found);
-	// In the order they came, so that marking one moves nothing.
-	let listed = $derived(found.some((p) => p.ean === marked?.ean) ? found : products);
+	let listed = $derived(
+		marked && !found.some((p) => p.ean === marked?.ean) ? [marked, ...found] : found
+	);
 
 	function oninput() {
 		clearTimeout(timer);
@@ -144,7 +144,7 @@
 			</label>
 		</li>
 	</ul>
-	<div class="choose">
+	<div class="kh-sheet__footer">
 		<button
 			type="button"
 			class="kh-btn kh-btn--primary kh-btn--block"
@@ -206,13 +206,5 @@
 		font-weight: inherit;
 		color: var(--kh-on-surface);
 		white-space: nowrap;
-	}
-
-	/* The main action stays at the thumb while the products scroll behind it. */
-	.choose {
-		position: sticky;
-		bottom: 0;
-		padding-block: var(--kh-space-m);
-		background: inherit;
 	}
 </style>

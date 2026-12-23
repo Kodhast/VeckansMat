@@ -4,6 +4,7 @@ import { getText, isObject, OfferError, parseJson } from '../offers/common';
 import { offerSites } from '../offers/index';
 import { shopInBrowser } from './browser';
 import {
+	BAD_FORMAT,
 	CoopError,
 	departmentUrl,
 	NO_STORE,
@@ -34,7 +35,7 @@ export const madeUpShop = (fetcher: typeof fetch): CoopShop => ({
 				e instanceof OfferError && /40[34]/.test(e.message) ? NO_STORE : String(e)
 			);
 		}
-		if (!isObject(page)) throw new CoopError('Coop svarade i ett format appen inte känner igen.');
+		if (!isObject(page)) throw new CoopError(BAD_FORMAT);
 		return {
 			id: String(page.code),
 			name: String(page.name),

@@ -1,5 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { env } from 'cloudflare:workers';
+import { env, waitUntil } from 'cloudflare:workers';
 import { askFor } from '#lib/server/claude/claude.ts';
 import { chooseStep, CoopChoiceError } from '#lib/server/coop/choose.ts';
 import { CoopError } from '#lib/server/coop/pages.ts';
@@ -17,7 +17,10 @@ export const POST: RequestHandler = async ({ request }) => {
 	const weekStart = weekOf(await request.formData());
 	const items = toChoose(await getShoppingList(env.DB, weekStart));
 	try {
-		const step = await chooseStep(env.DB, coopShop(env), askCoop, weekStart, items);
+		const taken = chooseStep(env.DB, coopShop(env), askCoop, weekStart, items);
+		// Also when the view is left, so that what was read is saved and the browser let go.
+		waitUntil(taken.catch(() => {}));
+		const step = await taken;
 		return json({ ...step, choices: await choicesFor(items, weekStart) });
 	} catch (e) {
 		if (e instanceof CoopChoiceError)

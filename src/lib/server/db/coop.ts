@@ -1,7 +1,10 @@
 // The household's store at Coop, the departments read there and the products chosen for the
 // shopping list's items (#266). See docs/beslut/0032-varor-hos-coop.md.
-import type { CoopChoice, CoopProduct } from '../../coop';
+import type { CoopChoice, CoopDelivery, CoopProduct } from '../../coop';
 import type { CoopStore } from '../coop/pages';
+
+/** How long a department's prices are used before its page is read again. */
+export const PRICES_FOR = 7 * 86_400_000;
 
 /** The store, with the postcode it delivers to and when Coop was asked for it. */
 export type SavedStore = CoopStore & { postcode: string; foundAt: string };
@@ -22,10 +25,13 @@ export async function getCoopStore(db: D1Database): Promise<SavedStore | null> {
 export function getDelivery(db: D1Database) {
 	return db
 		.prepare('SELECT postcode, store_name AS storeName FROM coop_store')
-		.first<{ postcode: string; storeName: string }>();
+		.first<CoopDelivery>();
 }
 
-/** Saves the store. Another store than before has other products, so what was read is let go. */
+/**
+ * Saves the store. Another store than before has other products, so what was read is let go, and a
+ * product from a department that is gone can no longer be seen.
+ */
 export async function saveCoopStore(
 	db: D1Database,
 	postcode: string,
@@ -51,7 +57,13 @@ export async function saveCoopStore(
 				JSON.stringify(store.cookies),
 				JSON.stringify(store.departments),
 				now.toISOString()
+			),
+		db
+			.prepare(
+				`UPDATE coop_choice SET missing = 1
+				 WHERE ean IS NOT NULL AND department NOT IN (SELECT value ->> 'path' FROM json_each(?))`
 			)
+			.bind(JSON.stringify(store.departments))
 	]);
 }
 
@@ -97,16 +109,11 @@ export async function saveDepartment(
 			.bind(path, JSON.stringify(products)),
 		db
 			.prepare(
-				`UPDATE coop_choice SET name = p.name, brand = p.brand, size = p.size, price = p.price,
-				   image = p.image, missing = 0
-				 FROM coop_product p
-				 WHERE p.department = ?1 AND coop_choice.department = ?1 AND p.ean = coop_choice.ean`
-			)
-			.bind(path),
-		db
-			.prepare(
-				`UPDATE coop_choice SET missing = 1
-				 WHERE department = ?1 AND ean NOT IN (SELECT ean FROM coop_product WHERE department = ?1)`
+				`UPDATE coop_choice SET name = coalesce(p.name, c.name), brand = coalesce(p.brand, c.brand),
+				   size = coalesce(p.size, c.size), price = coalesce(p.price, c.price),
+				   image = coalesce(p.image, c.image), missing = p.ean IS NULL
+				 FROM coop_choice c LEFT JOIN coop_product p ON p.department = c.department AND p.ean = c.ean
+				 WHERE c.department = ? AND coop_choice.item = c.item`
 			)
 			.bind(path)
 	]);
@@ -170,7 +177,6 @@ export interface SavedChoice {
 	weekStart: string | null;
 	origin: 'claude' | 'hand';
 	reason: string;
-	ean: string | null;
 	/** Where the product was found. */
 	department: string | null;
 	missing: boolean;
@@ -188,13 +194,13 @@ export async function savedChoices(db: D1Database, items: string[] | null): Prom
 		.bind(items && JSON.stringify(items))
 		.all<
 			Omit<SavedChoice, 'departments' | 'missing' | 'product'> &
-				Omit<CoopProduct, 'ean'> & { departments: string; missing: number }
+				Omit<CoopProduct, 'ean'> & { ean: string | null; departments: string; missing: number }
 		>();
-	return results.map(({ name, brand, size, price, image, ...row }) => ({
+	return results.map(({ ean, name, brand, size, price, image, ...row }) => ({
 		...row,
 		departments: JSON.parse(row.departments),
 		missing: Boolean(row.missing),
-		product: row.ean ? { ean: row.ean, name, brand, size, price, image } : null
+		product: ean ? { ean, name, brand, size, price, image } : null
 	}));
 }
 
@@ -202,16 +208,23 @@ export async function savedChoices(db: D1Database, items: string[] | null): Prom
 export async function getCoopChoices(
 	db: D1Database,
 	items: string[] | null,
-	weekStart: string
+	weekStart: string,
+	now = new Date()
 ): Promise<CoopChoice[]> {
-	return (await savedChoices(db, items))
+	const [saved, times] = await Promise.all([savedChoices(db, items), departmentTimes(db)]);
+	const isRead = (path: string | null) => {
+		const at = times.get(path ?? '')?.readAt;
+		return !!at && now.getTime() - Date.parse(at) <= PRICES_FOR;
+	};
+	return saved
 		.filter((c) => c.chosenAt)
 		.map((c) => ({
 			item: c.item,
 			product: c.product,
 			reason: c.missing ? 'Syns inte längre på Coops sida' : c.reason,
 			byHand: c.origin === 'hand',
-			isNew: c.weekStart === weekStart
+			isNew: c.weekStart === weekStart,
+			isOld: !!c.product && !c.missing && !isRead(c.department)
 		}));
 }
 

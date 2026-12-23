@@ -4,6 +4,7 @@
 	import CoopDelivery from '#lib/CoopDelivery.svelte';
 	import Icon from '#lib/Icon.svelte';
 	import { hold, postAction, putAway } from '#lib/actions.ts';
+	import type { CoopDelivery as Delivery } from '#lib/coop.ts';
 	import { TEXT_COLUMNS, usesCoop, type TextColumn } from '#lib/household.ts';
 	import { moved, reorderHandle } from '#lib/reorder.ts';
 	import { shoppingText } from '#lib/shopping.ts';
@@ -15,7 +16,7 @@
 	}: {
 		saved: readonly TextColumn[];
 		/** The postcode Coop delivers to, and from which store, when one is written in. */
-		delivery: { postcode: string; storeName: string } | null;
+		delivery: Delivery | null;
 	} = $props();
 
 	const LABELS: Record<TextColumn, string> = {

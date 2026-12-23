@@ -114,10 +114,13 @@ test('Claude suggests a product for each item, and one is changed', async ({ pag
 	await sheet(page)
 		.getByRole('radio', { name: /Röd lök/ })
 		.check();
+	await page.route('**/handla/coop?/pick', async (route) => {
+		await new Promise((done) => setTimeout(done, 800));
+		await route.continue();
+	});
 	await sheet(page).getByRole('button', { name: 'Välj' }).click();
-	await saved(page);
 
-	// Back in the review, the list is sent with what was chosen.
+	// Back in the review, the list is sent with what was chosen, though it was slow to be saved.
 	await page.getByRole('button', { name: 'Klar' }).click();
 	await expect(box).toContainText('Alla varor har artikelnummer');
 	expect(await sentRows(page)).toEqual(
@@ -162,6 +165,15 @@ test('the list can be sent although Coop does not answer', async ({ page }) => {
 	const alert = page.getByRole('alert');
 	await expect(alert).toContainText('Coop svarade inte. Försök igen om en stund.');
 	await expect(alert).toContainText('Listan går att skicka ändå.');
+	await expect(section(page, 'Inte valda än')).toContainText('Rödlök');
+
+	// A fault without words of its own.
+	await page.unroute('**/handla/coop/valj');
+	await page.route('**/handla/coop/valj', (route) =>
+		route.fulfill({ status: 500, json: { status: 500, message: 'Internal Error' } })
+	);
+	await page.getByRole('button', { name: 'Försök igen' }).click();
+	await expect(alert).toContainText('Något gick fel');
 	await expect(section(page, 'Inte valda än')).toContainText('Rödlök');
 
 	await page.unroute('**/handla/coop/valj');

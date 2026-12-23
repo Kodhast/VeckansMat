@@ -66,3 +66,5 @@ CREATE TABLE coop_choice (
 	-- Set when the product was no longer on its department's page, which shows the most bought.
 	missing INTEGER NOT NULL DEFAULT 0 CHECK (missing IN (0, 1))
 ) WITHOUT ROWID;
+
+CREATE INDEX coop_choice_department ON coop_choice (department);

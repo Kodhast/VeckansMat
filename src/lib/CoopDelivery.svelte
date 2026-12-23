@@ -1,11 +1,10 @@
 <script lang="ts">
 	import { postAction } from './actions.ts';
-	import { postcodeText, readPostcode } from './coop.ts';
+	import { postcodeText, readPostcode, type CoopDelivery as Delivery } from './coop.ts';
 	import Sheet from './Sheet.svelte';
 
 	// The postcode Coop delivers to, which decides the store and so the products and prices (#266).
-	type Delivery = { postcode: string; storeName: string } | null;
-	let { saved }: { saved: Delivery } = $props();
+	let { saved }: { saved: Delivery | null } = $props();
 
 	let delivery = $derived(saved);
 	let open = $state(false);

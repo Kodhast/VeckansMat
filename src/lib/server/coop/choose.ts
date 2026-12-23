@@ -17,6 +17,8 @@ import {
 import {
 	departmentTimes,
 	getCoopStore,
+	getDelivery,
+	PRICES_FOR,
 	productsOf,
 	saveChoices,
 	saveCoopStore,
@@ -26,11 +28,9 @@ import {
 	type NewChoice,
 	type SavedChoice
 } from '../db/coop';
-import { CoopError, StoreLostError, type CoopShop, type Department } from './pages';
+import { CoopError, NO_ANSWER, StoreLostError, type CoopShop, type Department } from './pages';
 
 const DAY = 86_400_000;
-/** How long a department's prices are used before its page is read again. */
-const READ_FOR = 7 * DAY;
 /** How long a department that could not be read is left alone. */
 const RETRY_AFTER = 10 * 60_000;
 /** How long the store and its cookies are used before Coop is asked again. */
@@ -79,64 +79,85 @@ export async function chooseStep(
 	const saved = new Map((await savedChoices(db, [...wanted.keys()])).map((c) => [c.item, c]));
 
 	// What Claude did not find for another week's list may be there now.
+	const known = new Set(store.departments.map((d) => d.path));
 	const isPlaced = (choice?: SavedChoice) =>
 		choice &&
-		(!choice.chosenAt || choice.ean || choice.origin === 'hand' || choice.weekStart === weekStart);
+		(choice.chosenAt ||
+			!choice.departments.length ||
+			choice.departments.some((d) => known.has(d))) &&
+		(!choice.chosenAt ||
+			choice.product ||
+			choice.origin === 'hand' ||
+			choice.weekStart === weekStart);
 	const unplaced = [...wanted].filter(([key]) => !isPlaced(saved.get(key)));
 	if (unplaced.length) {
 		const rows = unplaced.map(([, row]) => row);
 		const places = await askDepartments(store.departments, rows, ask);
+		if (!places.size) throw new CoopChoiceError('failed');
+		// Items left out of the answer are asked about again in the next step.
 		await saveDepartments(
 			db,
-			unplaced.map(([item], i) => ({ item, departments: places.get(i) ?? [] }))
+			[...places].map(([i, departments]) => ({ item: unplaced[i][0], departments }))
 		);
 		return { step: 'departments', left: new Set([...places.values()].flat()).size };
 	}
 
 	const times = await departmentTimes(db);
-	const known = new Set(store.departments.map((d) => d.path));
-	const needed = new Set(
-		[...saved.values()].flatMap((c) => (c.chosenAt ? [c.department ?? ''] : c.departments))
-	);
-	const stale = [...needed].filter((path) => {
-		const time = times.get(path);
+	const isStale = (path: string) => {
 		if (!known.has(path)) return false;
+		const time = times.get(path);
 		if (!time) return true;
-		const isRead = time.readAt && !isOlder(time.readAt, READ_FOR, now);
+		const isRead = time.readAt && !isOlder(time.readAt, PRICES_FOR, now);
 		return !isRead && (time.triedAt === time.readAt || isOlder(time.triedAt, RETRY_AFTER, now));
-	});
-	if (stale.length) {
+	};
+	const all = [...saved.values()];
+	const waiting = all.filter((c) => !c.chosenAt);
+	// What is not chosen yet goes before new prices for what is.
+	const needed = [
+		...waiting.flatMap((c) => c.departments),
+		...all.flatMap((c) => (c.chosenAt && c.department) || [])
+	];
+	const stale = [...new Set(needed)].filter(isStale);
+	// An item is chosen for once its departments have been tried and one was read, or it has none.
+	const unchosen = waiting.filter(
+		(c) => !c.departments.length || c.departments.some((d) => times.get(d)?.readAt)
+	);
+	const isWaited = waiting.some((c) => c.departments.some(isStale));
+	if (stale.length && (isWaited || !unchosen.length)) {
 		const batch = stale.slice(0, READ_AT_ONCE);
 		let read = 0;
-		const readBatch = (from: typeof store) =>
-			shop.readDepartments(from, batch, async (path, products) => {
-				if (products) read++;
-				await saveDepartment(db, path, products, now);
-			});
-		const findAgain = async () => {
+		const findAgain = async (): Promise<ChooseStep> => {
 			const found = await shop.findStore(store.postcode);
-			await saveCoopStore(db, store.postcode, found, now);
-		};
-		if (isOlder(store.foundAt, STORE_FOR, now)) {
-			await findAgain();
+			// Another postcode may have been written in meanwhile.
+			if ((await getDelivery(db))?.postcode === store.postcode)
+				await saveCoopStore(db, store.postcode, found, now);
 			return { step: 'read', left: stale.length };
-		}
+		};
+		if (isOlder(store.foundAt, STORE_FOR, now)) return findAgain();
+		let left = stale.length;
 		try {
-			await readBatch(store);
+			await shop.readDepartments(
+				store,
+				batch,
+				async (path, products) => {
+					left--;
+					if (products) read++;
+					await saveDepartment(db, path, products, now);
+				},
+				stale.length > batch.length
+			);
 		} catch (e) {
 			if (!(e instanceof StoreLostError)) throw e;
-			// Asked for anew at most once a step; the view asks for the next one.
-			await findAgain();
-			return { step: 'read', left: stale.length };
+			if (isOlder(store.foundAt, RETRY_AFTER, now)) return findAgain();
+			// The store was just found, so it is the department that does not answer. Finding the store
+			// again and again would spend the day's browser time.
+			await saveDepartment(db, e.path, null, now);
+			left--;
 		}
-		if (!read) throw new CoopError('Coop svarade inte. Försök igen om en stund.');
-		return { step: 'read', left: stale.length - batch.length };
+		if (!read) throw new CoopError(NO_ANSWER);
+		return { step: 'read', left };
 	}
 
-	// An item is chosen for once one of its departments has been read, or it has none.
-	const unchosen = [...saved.values()].filter(
-		(c) => !c.chosenAt && (!c.departments.length || c.departments.some((d) => times.get(d)?.readAt))
-	);
 	if (unchosen.length) {
 		// Items from the same departments are asked about together, so fewer products are sent twice.
 		const sorted = unchosen
@@ -173,7 +194,7 @@ export async function chooseStep(
 		return { step: 'pick', left: 0 };
 	}
 
-	if ([...saved.values()].some((c) => !c.chosenAt))
+	if (waiting.length)
 		throw new CoopError('Några av Coops avdelningar gick inte att läsa. Försök igen om en stund.');
 	return { step: 'done', left: 0 };
 }

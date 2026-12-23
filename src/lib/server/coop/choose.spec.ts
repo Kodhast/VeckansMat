@@ -12,6 +12,7 @@ import {
 	getCoopStore,
 	productsOf,
 	saveCoopStore,
+	savedChoices,
 	saveDepartment
 } from '../db/coop';
 import { askProducts, chooseStep, doubt } from './choose';
@@ -196,8 +197,11 @@ describe('choosing products', () => {
 		const half: CoopShop = {
 			...shop(),
 			readDepartments: (store, paths, onread) =>
-				shop().readDepartments(store, paths, (path, products) =>
-					onread(path, path === BROD ? null : products)
+				shop().readDepartments(
+					store,
+					paths,
+					(path, products) => onread(path, path === BROD ? null : products),
+					false
 				)
 		};
 		const ask = claude();
@@ -214,18 +218,88 @@ describe('choosing products', () => {
 		await chooseStep(db, shop(), ask, WEEK, [onion], NOW);
 		const real = shop();
 		const findStore = vi.fn(real.findStore);
-		const readDepartments = vi.fn(real.readDepartments).mockRejectedValueOnce(new StoreLostError());
-		expect(await chooseAll([onion], ask, { findStore, readDepartments })).toEqual([
-			'read',
-			'read',
-			'pick',
-			'done'
-		]);
+		const readDepartments = vi
+			.fn(real.readDepartments)
+			.mockRejectedValueOnce(new StoreLostError(LOK));
+		const nextDay = later(1);
+		const steps = await chooseAll([onion], ask, { findStore, readDepartments }, WEEK, nextDay);
+		expect(steps).toEqual(['read', 'read', 'pick', 'done']);
 		expect(findStore).toHaveBeenCalledExactlyOnceWith('12345');
 
 		await chooseAll([onion], ask, { findStore, readDepartments }, WEEK, later(40));
 		expect(findStore).toHaveBeenCalledTimes(2);
 		expect((await getCoopStore(db))?.foundAt).toBe(later(40).toISOString());
+	});
+
+	it('does not look for a store just found again, but leaves the department be', async () => {
+		await chooseStep(db, shop(), claude(), WEEK, [onion], NOW);
+		const findStore = vi.fn(shop().findStore);
+		const readDepartments = vi.fn().mockRejectedValue(new StoreLostError(LOK));
+		const step = () => chooseStep(db, { findStore, readDepartments }, claude(), WEEK, [onion], NOW);
+		await expect(step()).rejects.toThrow('Coop svarade inte');
+		await expect(step()).rejects.toThrow('Några av Coops avdelningar');
+		expect(readDepartments).toHaveBeenCalledOnce();
+		expect(findStore).not.toHaveBeenCalled();
+	});
+
+	it('looks elsewhere when a department is gone, and says so of what was chosen there', async () => {
+		await chooseAll([bread], claude());
+		await chooseStep(db, shop(), claude(), WEEK, [onion], NOW);
+		const store = await shop().findStore('12345');
+		await saveCoopStore(
+			db,
+			'12345',
+			{ ...store, departments: [{ path: '/varor/gront/lokar', name: 'Lökar' }] },
+			NOW
+		);
+		expect((await choicesOf([bread])).get('bröd')).toMatchObject({
+			reason: 'Syns inte längre på Coops sida',
+			isOld: false
+		});
+		const ask = claude();
+		expect((await chooseStep(db, shop(), ask, WEEK, [onion], NOW)).step).toBe('departments');
+		expect((await savedChoices(db, ['gul lök']))[0].departments).toEqual(['/varor/gront/lokar']);
+	});
+
+	it('asks again about an item left out when Claude says where to look', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const none = answering({ rows: [] });
+		expect(await reason(chooseStep(db, shop(), none, WEEK, [onion], NOW))).toBe('failed');
+		const half = answering({ rows: [{ row: 1, departments: [1] }] });
+		await chooseStep(db, shop(), half, WEEK, [onion, bread], NOW);
+		expect((await savedChoices(db, null)).map((c) => c.item)).toEqual(['gul lök']);
+		expect((await chooseStep(db, shop(), claude(), WEEK, [onion, bread], NOW)).step).toBe(
+			'departments'
+		);
+	});
+
+	it('says that a price is old after a week, and when the store is another', async () => {
+		await chooseAll([onion], claude());
+		const isOld = async (now: Date) => (await getCoopChoices(db, null, WEEK, now))[0].isOld;
+		expect(await isOld(later(6))).toBe(false);
+		expect(await isOld(later(8))).toBe(true);
+		const store = await shop().findStore('12345');
+		await saveCoopStore(db, '54321', { ...store, id: '900002' }, NOW);
+		expect(await isOld(NOW)).toBe(true);
+	});
+
+	it('chooses for new items before it reads new prices for the others', async () => {
+		await chooseAll([onion], claude());
+		const readDepartments = vi.fn(shop().readDepartments);
+		const from = { ...shop(), readDepartments };
+		await chooseAll([onion, bread], claude(), from, '2026-11-02', later(8));
+		expect(readDepartments.mock.calls.flatMap(([, paths]) => paths)).toEqual([BROD, LOK]);
+	});
+
+	it('keeps a postcode written in while the store was looked for', async () => {
+		await chooseStep(db, shop(), claude(), WEEK, [onion], NOW);
+		const store = await shop().findStore('12345');
+		const findStore = async () => {
+			await saveCoopStore(db, '54321', { ...store, id: '900002' }, later(40));
+			return store;
+		};
+		await chooseStep(db, { ...shop(), findStore }, claude(), WEEK, [onion], later(40));
+		expect(await getCoopStore(db)).toMatchObject({ postcode: '54321', id: '900002' });
 	});
 
 	it('says whether Claude failed or the cap is spent, and saves nothing', async () => {
@@ -249,7 +323,12 @@ describe('the departments read', () => {
 		const store = await shop().findStore('12345');
 		await saveCoopStore(db, '12345', store, NOW);
 		await saveDepartment(db, LOK, [], NOW);
-		await shop().readDepartments(store, [LOK], (path, p) => saveDepartment(db, path, p, NOW));
+		await shop().readDepartments(
+			store,
+			[LOK],
+			(path, p) => saveDepartment(db, path, p, NOW),
+			false
+		);
 		await saveCoopStore(db, '12346', store, NOW);
 		expect((await productsOf(db, [LOK])).get(LOK)).toHaveLength(2);
 		await saveCoopStore(db, '54321', { ...store, id: '900002' }, NOW);

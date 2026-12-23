@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { postAction } from '#lib/actions.ts';
 	import BackButton from '#lib/BackButton.svelte';
@@ -71,7 +71,9 @@
 				body,
 				signal: left.signal
 			});
-			return await response.json();
+			const answer = (await response.json()) as Awaited<ReturnType<typeof nextStep>>;
+			if (response.ok || 'error' in answer) return answer;
+			return { error: 'Något gick fel när varorna skulle väljas. Försök igen om en stund.' };
 		} catch {
 			return { error: 'Det gick inte att välja varor. Kontrollera nätet och försök igen.' };
 		}
@@ -85,19 +87,45 @@
 	let editing = $state<Item | null>(null);
 	let notSaved = $state<string | null>(null);
 
+	// The review reads the choices, so it is not gone to until they are saved, and not at all when
+	// one was not. Going back once more leaves without waiting.
+	let saving: Promise<boolean>[] = [];
+	let leaving = false;
+	beforeNavigate(async (navigation) => {
+		if (navigation.willUnload || !saving.length || leaving) return;
+		navigation.cancel();
+		leaving = true;
+		const saved = await Promise.all(saving);
+		if (saved.every(Boolean)) {
+			if (navigation.type === 'popstate') history.go(navigation.delta);
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- a view already resolved
+			else if (navigation.to) await goto(navigation.to.url, { replaceState: true });
+		}
+		leaving = false;
+	});
+
 	async function pick(item: { text: string }, product: CoopProduct | null) {
+		const saved = save(item, product);
+		saving.push(saved);
+		await saved;
+		saving = saving.filter((other) => other !== saved);
+	}
+
+	/** Answers whether it was saved. */
+	async function save(item: { text: string }, product: CoopProduct | null): Promise<boolean> {
 		editing = null;
 		notSaved = null;
 		const key = itemKey(item.text);
-		own[key] = { item: key, product, reason: '', byHand: true, isNew: true };
+		own[key] = { item: key, product, reason: '', byHand: true, isNew: true, isOld: false };
 		const fields = { weekStart: data.weekStart, item: key, ean: product?.ean ?? '' };
 		const result = await postAction('pick', fields, resolve('/handla/coop'));
-		if (result?.type === 'success') return;
+		if (result?.type === 'success') return true;
 		delete own[key];
 		notSaved =
 			result?.type === 'failure'
 				? String(result.data?.error)
 				: 'Det gick inte att spara. Kontrollera nätet och försök igen.';
+		return false;
 	}
 
 	let review = $derived(`${resolve('/handla/genomgang')}?vecka=${data.weekStart}`);

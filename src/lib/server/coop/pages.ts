@@ -28,7 +28,8 @@ export interface Cookie {
 
 /** coop.se showed another store than the cookies are for, as when their cart is gone. */
 export class StoreLostError extends CoopError {
-	constructor() {
+	/** The department that was asked for. */
+	constructor(readonly path: string) {
 		super('Coop visar en annan butik än er. Försök igen.');
 	}
 }
@@ -40,11 +41,13 @@ export interface CoopShop {
 	/**
 	 * Reads the departments' pages as the store shows them, and hands over each when it is read, or
 	 * null when it could not be. Throws a StoreLostError when the cookies no longer give the store.
+	 * With `more` the next step reads others soon.
 	 */
 	readDepartments(
 		store: Pick<CoopStore, 'id' | 'cookies'>,
 		paths: string[],
-		onread: (path: string, products: CoopProduct[] | null) => Promise<void>
+		onread: (path: string, products: CoopProduct[] | null) => Promise<void>,
+		more: boolean
 	): Promise<void>;
 }
 
@@ -56,6 +59,8 @@ export const departmentUrl = (path: string) => `${ORIGIN}/handla${path}`;
 const isDepartmentPath = (path: string) => /^\/varor(?:\/[a-z0-9-]+)+$/.test(path);
 
 export const NO_STORE = 'Coop levererar inte hem till det postnumret.';
+export const NO_ANSWER = 'Coop svarade inte. Försök igen om en stund.';
+export const BAD_FORMAT = 'Coop svarade i ett format appen inte känner igen.';
 
 /**
  * A department's answer made small enough to send from the browser. Null when it is not Coop's.
@@ -146,7 +151,7 @@ export function parseDepartments(slim: unknown): Department[] {
 		const path = `/varor/${names.map((name) => slug(name).replace(/^-|-$/g, '')).join('/')}`;
 		if (isDepartmentPath(path)) departments.set(path, { path, name: names.join(' › ') });
 	}
-	if (!departments.size) throw new CoopError('Coop svarade i ett format appen inte känner igen.');
+	if (!departments.size) throw new CoopError(BAD_FORMAT);
 	return [...departments.values()];
 }
 

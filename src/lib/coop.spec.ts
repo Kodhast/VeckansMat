@@ -23,6 +23,7 @@ const choice = (extra: Partial<CoopChoice> = {}): CoopChoice => ({
 	reason: '',
 	byHand: false,
 	isNew: true,
+	isOld: false,
 	...extra
 });
 

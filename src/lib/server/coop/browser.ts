@@ -1,11 +1,13 @@
 // Opens coop.se's shop in Cloudflare's Browser Rendering, as a visitor's browser would, and reads
 // what the pages ask Coop for. Tried by hand; the tests use the made-up shop in shop.ts.
 // See docs/beslut/0032-varor-hos-coop.md.
-import type { Browser, Page } from '@cloudflare/puppeteer';
+import type { Browser, BrowserContext, Page } from '@cloudflare/puppeteer';
 import type { CoopProduct } from '../../coop';
 import {
+	BAD_FORMAT,
 	CoopError,
 	departmentUrl,
+	NO_ANSWER,
 	NO_STORE,
 	parseDepartments,
 	parseProducts,
@@ -65,8 +67,8 @@ const click = (page: Page, text: string) =>
 		WAIT
 	);
 
-async function newPage(browser: Browser): Promise<Page> {
-	const page = await browser.newPage();
+async function newPage(visitor: BrowserContext): Promise<Page> {
+	const page = await visitor.newPage();
 	await page.evaluateOnNewDocument(CAPTURE);
 	// Pictures and fonts are not needed, so they are neither fetched nor waited for.
 	await page.setRequestInterception(true);
@@ -78,21 +80,49 @@ async function newPage(browser: Browser): Promise<Page> {
 	return page;
 }
 
-async function withBrowser<T>(binding: BrowserRun, work: (browser: Browser) => Promise<T>) {
+/**
+ * A browser an earlier step left open, or a new one. The free plan starts one in 20 seconds at
+ * most, and the steps follow each other sooner than that.
+ */
+async function openBrowser(binding: BrowserRun): Promise<Browser> {
 	// Loaded only when Coop is read, so every other request skips it.
 	const { default: puppeteer } = await import('@cloudflare/puppeteer');
+	try {
+		const free = (await puppeteer.sessions(binding)).find((session) => !session.connectionId);
+		if (free) return await puppeteer.connect(binding, free.sessionId);
+	} catch {
+		// It closed meanwhile, or another step was first.
+	}
+	return puppeteer.launch(binding);
+}
+
+/**
+ * Does the work as a visitor of its own, with no cookies from another. The browser is kept for the
+ * next step when there is one; if none comes, Cloudflare closes it after a minute.
+ */
+async function visit<T>(
+	binding: BrowserRun,
+	keep: boolean,
+	work: (visitor: BrowserContext) => Promise<T>
+): Promise<T> {
 	let browser: Browser;
 	try {
-		browser = await puppeteer.launch(binding);
+		browser = await openBrowser(binding);
 	} catch (e) {
 		// The free day's browser time is spent, or too many are open.
 		throw new CoopError('Coop går inte att läsa just nu. Försök igen om en stund.', { cause: e });
 	}
+	let visitor: BrowserContext | undefined;
 	try {
-		return await work(browser);
+		visitor = await browser.createBrowserContext();
+		return await work(visitor);
+	} catch (e) {
+		if (e instanceof CoopError || e instanceof StoreLostError) throw e;
+		throw new CoopError(NO_ANSWER, { cause: e });
 	} finally {
-		// A browser that fails to close must not hide what went wrong before.
-		await browser.close().catch(() => {});
+		// What fails to close must not hide what went wrong before.
+		await visitor?.close().catch(() => {});
+		await (keep ? browser.disconnect() : browser.close()).catch(() => {});
 	}
 }
 
@@ -100,8 +130,8 @@ async function withBrowser<T>(binding: BrowserRun, work: (browser: Browser) => P
 export function shopInBrowser(binding: BrowserRun): CoopShop {
 	return {
 		findStore: (postcode) =>
-			withBrowser(binding, async (browser) => {
-				const page = await newPage(browser);
+			visit(binding, true, async (visitor) => {
+				const page = await newPage(visitor);
 				let answer: { status: number; text: string };
 				try {
 					await page.goto(departmentUrl(START), {
@@ -119,12 +149,12 @@ export function shopInBrowser(binding: BrowserRun): CoopShop {
 					await page.waitForFunction('window.__coop.store', WAIT);
 					answer = (await page.evaluate('window.__coop.store')) as typeof answer;
 				} catch (e) {
-					throw new CoopError('Coop svarade inte. Försök igen om en stund.', { cause: e });
+					throw new CoopError(NO_ANSWER, { cause: e });
 				}
 				if (answer.status === 400 || answer.status === 404) throw new CoopError(NO_STORE);
 				const store = JSON.parse(answer.text) as { code?: unknown; name?: unknown };
 				if (typeof store.code !== 'string' || typeof store.name !== 'string')
-					throw new CoopError('Coop svarade i ett format appen inte känner igen.');
+					throw new CoopError(BAD_FORMAT);
 				try {
 					// The page shows the store's products once the cart is the store's.
 					await page.waitForFunction(
@@ -144,11 +174,11 @@ export function shopInBrowser(binding: BrowserRun): CoopShop {
 				};
 			}),
 
-		readDepartments: (store, paths, onread) =>
-			withBrowser(binding, async (browser) => {
+		readDepartments: (store, paths, onread, more) =>
+			visit(binding, more, async (visitor) => {
 				const waiting = [...paths];
 				const tab = async () => {
-					const page = await newPage(browser);
+					const page = await newPage(visitor);
 					await page.setCookie(
 						...store.cookies.map((c) => ({ ...c, domain: '.coop.se', path: '/', secure: true }))
 					);
@@ -156,7 +186,16 @@ export function shopInBrowser(binding: BrowserRun): CoopShop {
 						await onread(path, await readDepartment(page, path, store.id));
 					}
 				};
-				await Promise.all(Array.from({ length: Math.min(TABS, paths.length) }, tab));
+				// When one tab fails the other stops too, and both are done before the browser is let go:
+				// a page that closes under a tab says nothing about its department.
+				const tabs = Array.from({ length: Math.min(TABS, paths.length) }, () =>
+					tab().catch((e) => {
+						waiting.length = 0;
+						throw e;
+					})
+				);
+				const failed = (await Promise.allSettled(tabs)).find((t) => t.status === 'rejected');
+				if (failed) throw failed.reason;
 			})
 	};
 }
@@ -182,7 +221,7 @@ async function readDepartment(
 		return parseProducts(await page.evaluate(`(${slimProducts})(window.__coop.products.text)`));
 	} catch (e) {
 		const shown = await page.evaluate('window.__coop?.products?.store').catch(() => undefined);
-		if (shown !== undefined && shown !== storeId) throw new StoreLostError();
+		if (shown !== undefined && shown !== storeId) throw new StoreLostError(path);
 		console.error(`Coop's department ${path} could not be read`, e);
 		return null;
 	}

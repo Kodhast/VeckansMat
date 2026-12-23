@@ -15,6 +15,12 @@ export interface CoopProduct {
 	image: string | null;
 }
 
+/** Where Coop delivers, and from which store. */
+export interface CoopDelivery {
+	postcode: string;
+	storeName: string;
+}
+
 /** What was chosen for an item. */
 export interface CoopChoice {
 	/** The item's text as `itemKey` writes it. */
@@ -27,6 +33,8 @@ export interface CoopChoice {
 	byHand: boolean;
 	/** Chosen for the week shown, rather than remembered from an earlier list. */
 	isNew: boolean;
+	/** The price is more than a week old, or from the store before. */
+	isOld: boolean;
 }
 
 /** What an item's choice is known by. */
