@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { questionOf, sectionRank, stepAmount } from './shopping';
+import type { ShoppingItem } from './server/db/shopping';
+import { inStoreOrder, questionOf, sectionRank, shoppingText, stepAmount } from './shopping';
 
 describe('the order of the list headings', () => {
 	it('is the store order, with any other heading after it', () => {
@@ -74,5 +75,46 @@ describe('the question on an item whose dishes changed', () => {
 			'Rätt borta · Claude räknar 2 dl'
 		);
 		expect(questionOf({ amountChange: 'changed', amountSuggested: null })).toBe('Rätterna ändrade');
+	});
+});
+
+describe('the list as text to send', () => {
+	const items = [
+		{ text: 'Mjölk', amount: '3 l', number: '7300000000001' },
+		{ text: 'Bröd', amount: null, number: '7300000000002' },
+		{ text: 'Kaffe', amount: null, number: null }
+	];
+
+	it('is a row per item, with a tab before the amount when there is one', () => {
+		expect(shoppingText(items, ['amount'])).toBe('Mjölk\t3 l\nBröd\nKaffe');
+	});
+
+	it('is only the items without columns', () => {
+		expect(shoppingText(items, [])).toBe('Mjölk\nBröd\nKaffe');
+		expect(shoppingText([], ['amount'])).toBe('');
+	});
+
+	it('keeps the tab of an empty column in the middle, and none at the end', () => {
+		expect(shoppingText(items, ['amount', 'number'])).toBe(
+			'Mjölk\t3 l\t7300000000001\nBröd\t\t7300000000002\nKaffe'
+		);
+	});
+
+	it('has no tabs or line breaks from the texts themselves', () => {
+		expect(shoppingText([{ text: 'Ris\tlångkornigt\n', amount: '1\nkg' }], ['amount'])).toBe(
+			'Ris långkornigt\t1 kg'
+		);
+	});
+
+	it('has what is written by hand first, then the sections of the store', () => {
+		const item = (text: string, section: string | null, origin: ShoppingItem['origin']) =>
+			({ text, section, origin }) as ShoppingItem;
+		const ordered = inStoreOrder([
+			item('Salt', 'Finns kanske hemma', 'claude'),
+			item('Ris', 'Skafferi', 'claude'),
+			item('Kaffe', null, 'hand'),
+			item('Lök', 'Frukt och grönt', 'claude')
+		]);
+		expect(ordered.map(({ text }) => text)).toEqual(['Kaffe', 'Lök', 'Ris', 'Salt']);
 	});
 });

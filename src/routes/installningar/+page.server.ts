@@ -5,7 +5,7 @@ import { sortOffers } from '#lib/server/offer-ingredients.ts';
 import { getSettings, listPeople, saveSettings } from '#lib/server/db/household.ts';
 import { getChain, listChains, setChainEnabled, setChainStore } from '#lib/server/db/offers.ts';
 import { fetchChain, isStale, offerSites } from '#lib/server/offers/index.ts';
-import type { Settings } from '#lib/household.ts';
+import { readSwitch, type Settings } from '#lib/household.ts';
 import { hasStores, isChain, type Chain } from '#lib/offers.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -15,6 +15,7 @@ const NUMBERS = [
 	'repeatWeeks',
 	'favouriteRepeatWeeks'
 ] as const;
+const SWITCHES = ['memberPrices', 'textListAmount'] as const;
 
 export const load: PageServerLoad = async () => {
 	const [people, settings, chains] = await Promise.all([
@@ -48,7 +49,8 @@ export const actions: Actions = {
 		const settings: Partial<Settings> = {};
 		if (form.has('menuRules')) settings.menuRules = String(form.get('menuRules'));
 		for (const key of NUMBERS) if (form.has(key)) settings[key] = Number(form.get(key));
-		if (form.has('memberPrices')) settings.memberPrices = form.get('memberPrices') === 'true';
+		for (const key of SWITCHES)
+			if (form.has(key)) settings[key] = readSwitch(String(form.get(key)));
 		try {
 			await saveSettings(env.DB, settings);
 		} catch (e) {

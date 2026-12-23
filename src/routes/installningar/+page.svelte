@@ -9,7 +9,12 @@
 	import OffersSheet from '#lib/OffersSheet.svelte';
 	import StorePicker from '#lib/StorePicker.svelte';
 	import { postAction } from '#lib/actions.ts';
-	import { LUNCHBOX_EXTRA_CHOICES, MAX_NEW_DISHES, MAX_REPEAT_WEEKS } from '#lib/household.ts';
+	import {
+		LUNCHBOX_EXTRA_CHOICES,
+		MAX_NEW_DISHES,
+		MAX_REPEAT_WEEKS,
+		textColumns
+	} from '#lib/household.ts';
 	import {
 		chainLabel,
 		fetchedText,
@@ -18,6 +23,7 @@
 		type ChainState,
 		type StoreChoice
 	} from '#lib/offers.ts';
+	import { shoppingText } from '#lib/shopping.ts';
 	import { weeksText } from '#lib/weeks.ts';
 	import type { PageProps, SubmitFunction } from './$types';
 
@@ -130,6 +136,20 @@
 			memberPrices = !on;
 			chainError = 'Det gick inte att spara. Försök igen.';
 		}
+	}
+
+	// What follows each item when the shopping list is sent as text (#256).
+	let textListAmount = $derived(data.settings.textListAmount);
+	let textListFailed = $state(false);
+	let exampleRow = $derived(
+		shoppingText([{ text: 'Mjölk', amount: '3 st' }], textColumns({ textListAmount }))
+	);
+
+	async function toggleTextListAmount(on: boolean) {
+		textListAmount = on;
+		const result = await postAction('settings', { textListAmount: String(on) });
+		textListFailed = result?.type !== 'success';
+		if (textListFailed) textListAmount = !on;
 	}
 </script>
 
@@ -358,6 +378,33 @@
 			<Icon name="tag" />Visa veckans erbjudanden
 		</button>
 	{/if}
+
+	<h2>Textlistan</h2>
+	<p class="note">Det här följer med på varje rad när ni skickar inköpslistan.</p>
+	<section class="kh-card rows" aria-label="Textlistan">
+		<div class="kh-row">
+			<span class="kh-row__text"><span class="kh-row__title">Vara</span></span>
+			<span class="supporting">Alltid med</span>
+		</div>
+		<label class="kh-row kh-switch-row">
+			<span class="kh-row__text"><span class="kh-row__title">Mängd</span></span>
+			<input
+				type="checkbox"
+				role="switch"
+				class="kh-switch"
+				checked={textListAmount}
+				onchange={(e) => toggleTextListAmount(e.currentTarget.checked)}
+			/>
+		</label>
+	</section>
+	<section class="kh-card example" aria-label="Så blir en rad">
+		<span class="supporting">Så blir en rad</span>
+		<span class="example-row">{exampleRow}</span>
+	</section>
+	{#if textListFailed}
+		<p class="error-text" role="alert">Det gick inte att spara. Försök igen.</p>
+	{/if}
+	<p class="note">Sparas direkt och gäller hela hushållet.</p>
 </main>
 
 <OffersSheet open={showingOffers} onclose={() => (showingOffers = false)} />
@@ -446,6 +493,15 @@
 	.chain p {
 		margin: 0;
 		padding: 0 var(--kh-space-m) var(--kh-space-s);
+	}
+
+	.example {
+		gap: var(--kh-space-xs);
+	}
+
+	.example-row {
+		white-space: pre;
+		tab-size: 16;
 	}
 
 	.store {

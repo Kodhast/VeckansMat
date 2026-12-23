@@ -13,6 +13,8 @@ export interface Settings {
 	favouriteRepeatWeeks: number;
 	/** Whether offers only for members, such as Stammis or Willys Plus, count. */
 	memberPrices: boolean;
+	/** Whether each row of the list sent as text has the amount after the item (#256). */
+	textListAmount: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -21,7 +23,8 @@ export const DEFAULT_SETTINGS: Settings = {
 	lunchboxExtraPortions: 2,
 	repeatWeeks: 4,
 	favouriteRepeatWeeks: 2,
-	memberPrices: true
+	memberPrices: true,
+	textListAmount: true
 };
 
 export const MAX_NEW_DISHES = 3;
@@ -32,10 +35,18 @@ export const MAX_REPEAT_WEEKS = 12;
 export const favouriteWeeks = (settings: Settings) =>
 	Math.min(settings.favouriteRepeatWeeks, settings.repeatWeeks);
 
+/** A setting that is on or off, as sent and stored; another text is left for isValidSetting to refuse. */
+export const readSwitch = (value: string): boolean =>
+	(value === 'true' ? true : value === 'false' ? false : value) as boolean;
+
+/** The columns after the item in the list sent as text, in their order. */
+export const textColumns = (settings: Pick<Settings, 'textListAmount'>): 'amount'[] =>
+	settings.textListAmount ? ['amount'] : [];
+
 /** Whether a value is one the form offers. */
 export function isValidSetting<K extends keyof Settings>(key: K, value: Settings[K]): boolean {
 	if (key === 'menuRules') return typeof value === 'string';
-	if (key === 'memberPrices') return typeof value === 'boolean';
+	if (key === 'memberPrices' || key === 'textListAmount') return typeof value === 'boolean';
 	const n = value as number;
 	if (key === 'newDishesPerWeek') return Number.isInteger(n) && n >= 0 && n <= MAX_NEW_DISHES;
 	if (key === 'repeatWeeks' || key === 'favouriteRepeatWeeks')

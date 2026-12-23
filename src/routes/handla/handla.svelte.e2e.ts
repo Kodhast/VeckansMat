@@ -381,3 +381,172 @@ test('an amount changed by hand asks when a new dish needs the item too', async 
 	await expect(amount).toHaveText('2 st');
 	await expect(page.getByText(/Claude räknar/)).toHaveCount(0);
 });
+
+/** Goes to the review of the list from Handla, with the phone's share sheet stood in for. */
+async function review(page: Page, share: 'shares' | 'is closed' | 'is missing' = 'shares') {
+	await page.addInitScript((share) => {
+		const sent: string[] = [];
+		Object.assign(window, { sent });
+		Object.defineProperty(navigator, 'share', {
+			value:
+				share === 'is missing'
+					? undefined
+					: async ({ text }: ShareData) => {
+							if (share === 'is closed') throw new DOMException('Closed', 'AbortError');
+							sent.push(text!);
+						}
+		});
+		Object.defineProperty(navigator, 'clipboard', {
+			value: { writeText: async (text: string) => void sent.push(text) }
+		});
+	}, share);
+	await open(page, '/handla');
+	await page.getByRole('button', { name: 'Skicka listan' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Gå igenom listan');
+}
+const sentTexts = (page: Page) =>
+	page.evaluate(() => (window as unknown as { sent: string[] }).sent);
+const send = (page: Page) => page.getByRole('button', { name: 'Klar, skicka listan' }).click();
+const inReview = (page: Page, text: string) =>
+	page.getByRole('listitem').filter({ has: page.getByText(text, { exact: true }) });
+
+test('the list is gone through, and what is changed is on Handla too', async ({ page }) => {
+	await review(page);
+	const loads = countLoads(page);
+
+	// Two added in a row, without leaving the field.
+	const field = page.getByRole('textbox', { name: 'Lägg till en vara' });
+	await field.fill('Blåbär');
+	await page.keyboard.press('Enter');
+	await field.fill('Havregryn');
+	await page.keyboard.press('Enter');
+	await expect(field).toBeFocused();
+	await expect(inReview(page, 'Havregryn')).toBeVisible();
+
+	// An amount is written in the sheet, then stepped by quick taps, of which the last counts.
+	const amount = page.getByRole('button', { name: 'Ändra mängd: Blåbär' });
+	await expect(amount).toHaveText('+ mängd');
+	await amount.click();
+	await page.getByRole('textbox', { name: 'Mängd' }).fill('1 st');
+	await page.keyboard.press('Enter');
+	await expect(amount).toHaveText('1 st');
+	await expect(page.getByRole('button', { name: 'Mindre: Blåbär' })).toBeDisabled();
+	const more = page.getByRole('button', { name: 'Mer: Blåbär' });
+	for (let i = 0; i < 5; i++) await more.click();
+	await expect(amount).toHaveText('6 st');
+	await page.getByRole('button', { name: 'Mindre: Blåbär' }).click();
+	await expect(amount).toHaveText('5 st');
+	await saved(page);
+	await expect(amount).toHaveText('5 st');
+
+	// Removed and put back; removed again it is gone once the review is left.
+	const remove = page.getByRole('button', { name: 'Ta bort Havregryn' });
+	await remove.click();
+	await page.getByRole('button', { name: 'Ångra: Havregryn' }).click();
+	await expect(remove).toBeVisible();
+	await remove.click();
+	expect(loads()).toBe(0);
+	await page.getByRole('link', { name: 'Tillbaka' }).click();
+	await expect(page).toHaveURL(/\/handla$/);
+	await expect(page.getByRole('checkbox', { name: 'Blåbär' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Ändra mängd: Blåbär' })).toHaveText('5 st');
+	await expect(page.getByRole('checkbox', { name: 'Havregryn' })).toHaveCount(0);
+	await reload(page);
+	await expect(page.getByRole('button', { name: 'Ändra mängd: Blåbär' })).toHaveText('5 st');
+	await expect(page.getByRole('checkbox', { name: 'Havregryn' })).toHaveCount(0);
+});
+
+test('the phone’s own back deletes what is struck, and closing the app does not', async ({
+	page
+}) => {
+	await review(page);
+	const field = page.getByRole('textbox', { name: 'Lägg till en vara' });
+	await field.fill('Honung');
+	await page.keyboard.press('Enter');
+	const remove = page.getByRole('button', { name: 'Ta bort Honung' });
+	await remove.click();
+	// Loaded again, as when the app is closed and opened, it is still there.
+	await reload(page);
+	await remove.click();
+	await page.goBack();
+	await expect(page).toHaveURL(/\/handla$/);
+	await expect(page.getByRole('checkbox', { name: 'Blåbär' })).toBeVisible();
+	await expect(page.getByRole('checkbox', { name: 'Honung' })).toHaveCount(0);
+});
+
+test('the list is sent as text, without what is in the basket or removed', async ({ page }) => {
+	await open(page, '/handla');
+	await fromFabMenu(page, 'Lägg till en vara');
+	const field = page.getByRole('textbox', { name: 'Lägg till en vara' });
+	for (const text of ['Russin', 'Tandkräm']) {
+		await field.fill(text);
+		await page.keyboard.press('Enter');
+	}
+	await page.getByRole('button', { name: 'Stäng' }).click();
+	await saved(page);
+
+	// Ticked off just before, with a slow answer, it is still not sent.
+	await page.route('**/handla?/check', async (route) => {
+		await new Promise((done) => setTimeout(done, 500));
+		await route.continue();
+	});
+	await review(page);
+	await page.getByRole('link', { name: 'Tillbaka' }).click();
+	await page.getByRole('checkbox', { name: 'Russin' }).click();
+	await page.getByRole('button', { name: 'Skicka listan' }).click();
+	await expect(inReview(page, 'Tandkräm')).toBeVisible();
+	await expect(inReview(page, 'Russin')).toHaveCount(0);
+
+	await page.getByRole('button', { name: 'Ta bort Tandkräm' }).click();
+	await send(page);
+	await expect.poll(() => sentTexts(page)).toHaveLength(1);
+	const rows = (await sentTexts(page))[0].split('\n');
+	expect(rows).toContain('Blåbär\t5 st');
+	expect(rows.join()).not.toMatch(/Russin|Tandkräm/);
+	expect(rows).toHaveLength(await page.getByRole('listitem').count());
+	await expect(inReview(page, 'Tandkräm')).toHaveCount(0);
+	await saved(page);
+	await reload(page);
+	await expect(inReview(page, 'Tandkräm')).toHaveCount(0);
+});
+
+test('without a share sheet the list is copied, and a closed one is no error', async ({
+	page,
+	context
+}) => {
+	await review(page, 'is missing');
+	await send(page);
+	await expect(page.getByText('Listan är kopierad')).toBeVisible();
+	expect((await sentTexts(page))[0]).toContain('Blåbär\t5 st');
+
+	const other = await context.newPage();
+	await review(other, 'is closed');
+	await send(other);
+	await expect(other.getByRole('button', { name: 'Klar, skicka listan' })).toBeEnabled();
+	await expect(other.getByText('Listan är kopierad')).toHaveCount(0);
+	await expect(other.getByRole('alert')).toHaveCount(0);
+});
+
+test('two phones change different items without undoing each other', async ({ page, context }) => {
+	await review(page);
+	const other = await context.newPage();
+	await review(other);
+	await other.getByRole('button', { name: 'Mer: Blåbär' }).click();
+	await saved(other);
+	await page.getByRole('textbox', { name: 'Lägg till en vara' }).fill('Senap');
+	await page.keyboard.press('Enter');
+	await expect(page.getByRole('button', { name: 'Ändra mängd: Blåbär' })).toHaveText('6 st');
+});
+
+test('nothing left to buy has no button to send it', async ({ page }) => {
+	await open(page, '/handla');
+	const unticked = page.locator('.kh-check:not(:checked)');
+	const button = page.getByRole('button', { name: 'Skicka listan' });
+	await expect(button).toBeVisible();
+	for (let left = await unticked.count(); left > 0; left--) {
+		await unticked.first().click();
+		await expect(unticked).toHaveCount(left - 1);
+	}
+	await expect(button).toHaveCount(0);
+	await saved(page);
+});

@@ -1,18 +1,10 @@
-import { error, fail } from '@sveltejs/kit';
+import { fail } from '@sveltejs/kit';
 import { env } from 'cloudflare:workers';
 import { askFor } from '#lib/server/claude/claude.ts';
 import {
-	addShoppingItem,
-	deleteShoppingItem,
 	getShoppingBasis,
 	getShoppingList,
-	keepShoppingItemAmount,
-	resetShoppingItemAmount,
-	resetShoppingItemText,
-	setShoppingItemAmount,
-	setShoppingItemChecked,
-	setShoppingItemText,
-	takeSuggestedAmount
+	setShoppingItemChecked
 } from '#lib/server/db/shopping.ts';
 import {
 	listChanged,
@@ -20,6 +12,7 @@ import {
 	shoppingPlan,
 	ShoppingListError
 } from '#lib/server/shopping-make.ts';
+import { idOf, itemActions } from '#lib/server/shopping-actions.ts';
 import { weekOf } from '#lib/server/forms.ts';
 import { shownWeek } from '#lib/weeks.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -49,12 +42,6 @@ export const load: PageServerLoad = async ({ url }) => {
 
 const askShopping = askFor('shopping');
 
-function idOf(form: FormData): number {
-	const id = Number(form.get('id') || NaN);
-	if (!Number.isInteger(id)) error(400, 'Okänd vara');
-	return id;
-}
-
 export const actions: Actions = {
 	make: async ({ request }) => {
 		try {
@@ -65,64 +52,11 @@ export const actions: Actions = {
 			throw e;
 		}
 	},
-	// A change answers with the list, so the page shows it without loading again. The week is read
-	// before anything is written, so a form with an unknown week changes nothing.
-	add: async ({ request }) => {
-		const form = await request.formData();
-		const weekStart = weekOf(form);
-		await addShoppingItem(env.DB, weekStart, String(form.get('text') ?? '').slice(0, 200));
-		return { items: await getShoppingList(env.DB, weekStart) };
-	},
+	...itemActions,
 	check: async ({ request }) => {
 		const form = await request.formData();
 		const weekStart = weekOf(form);
 		await setShoppingItemChecked(env.DB, idOf(form), form.get('checked') === 'true');
-		return { items: await getShoppingList(env.DB, weekStart) };
-	},
-	// The item changed in the sheet: a text written in (#208), blank changes nothing; an amount
-	// written in (#163), blank is none. Only the fields sent are changed.
-	edit: async ({ request }) => {
-		const form = await request.formData();
-		const weekStart = weekOf(form);
-		const id = idOf(form);
-		const text = form.get('text');
-		const amount = form.get('amount');
-		if (text !== null) await setShoppingItemText(env.DB, id, String(text));
-		if (amount !== null) await setShoppingItemAmount(env.DB, id, String(amount).slice(0, 200));
-		return { items: await getShoppingList(env.DB, weekStart) };
-	},
-	// "Som Claude skrev": the text before it was changed.
-	resetText: async ({ request }) => {
-		const form = await request.formData();
-		const weekStart = weekOf(form);
-		await resetShoppingItemText(env.DB, idOf(form));
-		return { items: await getShoppingList(env.DB, weekStart) };
-	},
-	// "Som Claude räknade": the amount before it was changed.
-	resetAmount: async ({ request }) => {
-		const form = await request.formData();
-		const weekStart = weekOf(form);
-		await resetShoppingItemAmount(env.DB, idOf(form));
-		return { items: await getShoppingList(env.DB, weekStart) };
-	},
-	// The dishes changed since the amount was changed by hand: keep it, or take Claude's (#197).
-	keepAmount: async ({ request }) => {
-		const form = await request.formData();
-		const weekStart = weekOf(form);
-		await keepShoppingItemAmount(env.DB, weekStart, idOf(form));
-		return { items: await getShoppingList(env.DB, weekStart) };
-	},
-	takeSuggested: async ({ request }) => {
-		const form = await request.formData();
-		const weekStart = weekOf(form);
-		await takeSuggestedAmount(env.DB, weekStart, idOf(form));
-		return { items: await getShoppingList(env.DB, weekStart) };
-	},
-	// Removed for good: the page has asked first (android-ui #140).
-	remove: async ({ request }) => {
-		const form = await request.formData();
-		const weekStart = weekOf(form);
-		await deleteShoppingItem(env.DB, idOf(form));
 		return { items: await getShoppingList(env.DB, weekStart) };
 	}
 };

@@ -5,11 +5,28 @@ export type Fields = Record<string, string | number | number[]>;
 // Writes not yet answered. A change shows at once, before it is saved, so leaving the page
 // meanwhile asks first, and <html data-saving> tells the browser tests to wait.
 let saving = 0;
+let waiting: (() => void)[] = [];
 
 function track(change: 1 | -1) {
 	saving += change;
 	document.documentElement.toggleAttribute('data-saving', saving > 0);
+	if (saving > 0) return;
+	for (const done of waiting) done();
+	waiting = [];
 }
+
+/** Counts as being saved until the work is done, as when a write waits for another. */
+export async function hold(work: Promise<unknown>) {
+	track(1);
+	await work;
+	track(-1);
+}
+
+export const isSaving = () => saving > 0;
+
+/** When every write so far has been answered, as before a view that reads what they wrote. */
+export const settled = () =>
+	isSaving() ? new Promise<void>((done) => waiting.push(done)) : Promise.resolve();
 
 if (typeof window !== 'undefined') {
 	window.addEventListener('beforeunload', (event) => {
