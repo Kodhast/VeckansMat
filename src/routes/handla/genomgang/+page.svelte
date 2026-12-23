@@ -2,7 +2,7 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { isSaving, settled } from '#lib/actions.ts';
+	import { isSaving } from '#lib/actions.ts';
 	import BackButton from '#lib/BackButton.svelte';
 	import Icon from '#lib/Icon.svelte';
 	import ItemSheet from '#lib/ItemSheet.svelte';
@@ -45,28 +45,34 @@
 	]);
 
 	/** Deletes what is struck. What could not be deleted stands as before, and the page says so. */
-	async function removeStruck(): Promise<boolean> {
-		if (!struck.size) return true;
-		const removed = await list.remove([...struck]);
-		struck.clear();
-		return removed;
+	function removeStruck() {
+		if (!struck.size) return;
+		const ids = [...struck];
+		// Hidden until deleted, so they are not seen unstruck.
+		list.remove(ids);
+		for (const id of ids) struck.delete(id);
 	}
 
-	// Handla reads the list, so it is not gone to until everything is saved.
-	let leaving = false;
-	beforeNavigate((navigation) => {
+	// Handla reads the list, so it is not gone to until everything is saved, and not at all when
+	// something was not. Going back once more leaves without waiting.
+	let leaving = $state(false);
+	beforeNavigate(async (navigation) => {
 		if (navigation.willUnload || (!struck.size && !isSaving())) return;
-		navigation.cancel();
-		if (leaving) return;
-		leaving = true;
-		Promise.all([removeStruck(), settled()]).then(([removed]) => {
+		if (leaving) {
 			leaving = false;
-			if (!removed) return;
-			if (navigation.type === 'popstate') history.go(navigation.delta);
-			// The only other way from here is the arrow when the review was opened by itself.
-			// eslint-disable-next-line svelte/no-navigation-without-resolve -- a view already resolved
-			else if (navigation.to) goto(navigation.to.url, { replaceState: true });
-		});
+			return;
+		}
+		navigation.cancel();
+		leaving = true;
+		removeStruck();
+		const saved = await list.settled();
+		if (!leaving) return;
+		leaving = false;
+		if (!saved) return;
+		if (navigation.type === 'popstate') history.go(navigation.delta);
+		// The only other way from here is the arrow when the review was opened by itself.
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- a view already resolved
+		else if (navigation.to) goto(navigation.to.url, { replaceState: true });
 	});
 
 	let draft = $state('');
@@ -128,7 +134,11 @@
 </header>
 
 <main class="page">
-	<p class="hint">{plural(rows.length, 'vara', 'varor')} · vecka {isoWeek(data.weekStart).week}</p>
+	<p class="hint" role="status">
+		{#if leaving}Sparar …{:else}{plural(rows.length, 'vara', 'varor')} · vecka {isoWeek(
+				data.weekStart
+			).week}{/if}
+	</p>
 
 	<form class="add" onsubmit={add}>
 		<Icon name="add" />

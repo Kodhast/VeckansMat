@@ -15,9 +15,11 @@ export class Answers<T> {
 	/**
 	 * @param read The week and what to show from a successful answer and the fields it was sent
 	 * with, or null when it has none.
+	 * @param page The page whose actions are posted to, when not the one shown.
 	 */
 	constructor(
-		private read: (data: Record<string, unknown>, fields: Fields) => [string, T] | null
+		private read: (data: Record<string, unknown>, fields: Fields) => [string, T] | null,
+		private page?: string
 	) {}
 
 	/** What the latest answer for the week was, if any since the page loaded. */
@@ -30,10 +32,10 @@ export class Answers<T> {
 		this.#byWeek = {};
 	}
 
-	/** Posts to one of the page's actions, and keeps what it answered. */
+	/** Posts to one of the actions, and keeps what it answered. */
 	async post(action: string, fields: Fields): Promise<ActionResult | null> {
 		const change = ++this.#changes;
-		const result = await postAction(action, fields);
+		const result = await postAction(action, fields, this.page);
 		const fresh = result?.type === 'success' && result.data ? this.read(result.data, fields) : null;
 		if (fresh) {
 			const [weekStart, value] = fresh;

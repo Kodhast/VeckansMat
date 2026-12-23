@@ -12,6 +12,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { sendIdentity } from '#lib/account.ts';
+	import { isSaving } from '#lib/actions.ts';
 	import '@kodhast/web-ui/tokens.css';
 	import '@kodhast/web-ui/kh.css';
 	import '#lib/tema.css';
@@ -75,7 +76,9 @@
 	// After a release, the next navigation loads the new version in full instead
 	// of mixing old and new code in a tab that stayed open. Om is the exception: it is where the row
 	// with Ladda om is, so it opens in place and says what is new.
+	// Nor while something is being saved, which a full load could come before.
 	beforeNavigate(({ willUnload, to }) => {
+		if (isSaving()) return;
 		if (appUpdate.version && !willUnload && to?.url && to.url.pathname !== resolve('/om')) {
 			location.href = to.url.href;
 		}

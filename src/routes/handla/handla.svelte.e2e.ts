@@ -486,7 +486,7 @@ test('the list is sent as text, without what is in the basket or removed', async
 	await saved(page);
 
 	// Ticked off just before, with a slow answer, it is still not sent.
-	await page.route('**/handla?/check', async (route) => {
+	await page.route(/handla\?\/check$/, async (route) => {
 		await new Promise((done) => setTimeout(done, 500));
 		await route.continue();
 	});
@@ -536,6 +536,97 @@ test('two phones change different items without undoing each other', async ({ pa
 	await page.getByRole('textbox', { name: 'Lägg till en vara' }).fill('Senap');
 	await page.keyboard.press('Enter');
 	await expect(page.getByRole('button', { name: 'Ändra mängd: Blåbär' })).toHaveText('6 st');
+});
+
+test('a slow answer does not undo a later change to another item', async ({ page }) => {
+	await review(page);
+	const blueberries = page.getByRole('button', { name: 'Ändra mängd: Blåbär' });
+	const before = parseInt(await blueberries.innerText());
+	let slow = true;
+	await page.route(/handla\?\/edit$/, async (route) => {
+		if (slow) {
+			slow = false;
+			await new Promise((done) => setTimeout(done, 700));
+		}
+		await route.continue();
+	});
+	await page.getByRole('button', { name: 'Mer: Blåbär' }).click();
+	await page.getByRole('textbox', { name: 'Lägg till en vara' }).fill('Kanel');
+	await page.keyboard.press('Enter');
+	await saved(page);
+	expect(slow).toBe(false);
+	await expect(blueberries).toHaveText(`${before + 1} st`);
+	await expect(inReview(page, 'Kanel')).toBeVisible();
+});
+
+test('changes that wait for a slow one are sent when the app is put away', async ({ page }) => {
+	await open(page, '/handla');
+	const sent: string[] = [];
+	let answer = () => {};
+	const slow = new Promise<void>((done) => (answer = done));
+	await page.route(/handla\?\/check$/, async (route) => {
+		sent.push(route.request().url());
+		await slow;
+		await route.continue();
+	});
+	const boxes = ['Blåbär', 'Kanel'].map((name) => page.getByRole('checkbox', { name }));
+	for (const box of boxes) await box.click();
+	await expect.poll(() => sent).toHaveLength(1);
+	await page.evaluate(() => {
+		Object.defineProperty(document, 'visibilityState', { value: 'hidden' });
+		document.dispatchEvent(new Event('visibilitychange'));
+	});
+	await expect.poll(() => sent).toHaveLength(2);
+	answer();
+	await saved(page);
+	await page.getByRole('button', { name: /I korgen/ }).click();
+	for (const box of boxes) {
+		await expect(box).toBeChecked();
+		await box.click();
+		await expect(box).not.toBeChecked();
+	}
+	await saved(page);
+});
+
+test('what could not be saved is said before the view is left', async ({ page }) => {
+	await review(page);
+	const back = page.getByRole('link', { name: 'Tillbaka' });
+	await page.route(/handla\?\//, (route) => route.abort());
+	await page.getByRole('button', { name: 'Ta bort Kanel' }).click();
+	await back.click();
+	await expect(page.getByRole('alert')).toContainText('Det gick inte att spara');
+	await expect(page.getByRole('button', { name: 'Ta bort Kanel' })).toBeVisible();
+	// It is not held for good.
+	await back.click();
+	await expect(page).toHaveURL(/\/handla$/);
+
+	// An item that could not be ticked off is not taken for bought.
+	await page.route(/handla\?\/check$/, async (route) => {
+		await new Promise((done) => setTimeout(done, 500));
+		await route.abort();
+	});
+	await page.getByRole('checkbox', { name: 'Kanel' }).click();
+	await page.getByRole('button', { name: 'Skicka listan' }).click();
+	await expect(page.getByRole('alert')).toContainText('Det gick inte att spara');
+	await expect(page.getByRole('checkbox', { name: 'Kanel' })).not.toBeChecked();
+	await expect(page).toHaveURL(/\/handla$/);
+});
+
+test('without the amount in Inställningar only the items are sent', async ({ page }) => {
+	await open(page, '/installningar');
+	const amount = page.getByRole('switch', { name: 'Mängd' });
+	await amount.click();
+	await expect(amount).not.toBeChecked();
+	await review(page);
+	await send(page);
+	await expect.poll(() => sentTexts(page)).toHaveLength(1);
+	const [text] = await sentTexts(page);
+	expect(text.split('\n')).toContain('Blåbär');
+	expect(text).not.toContain('\t');
+	await open(page, '/installningar');
+	await amount.click();
+	await expect(amount).toBeChecked();
+	await saved(page);
 });
 
 test('nothing left to buy has no button to send it', async ({ page }) => {

@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { settled } from '#lib/actions.ts';
 	import AddItemSheet from '#lib/AddItemSheet.svelte';
 	import { onFabRequest } from '#lib/fabMenu.ts';
 	import FoldCard from '#lib/FoldCard.svelte';
@@ -113,7 +112,7 @@
 		const weekStart = data.weekStart;
 		makingWeeks[weekStart] = true;
 		delete listErrors[weekStart];
-		const result = await list.post('make', {});
+		const result = await list.make();
 		if (result?.type === 'failure') {
 			listErrors[weekStart] = result.data?.shoppingError as 'failed' | 'limit';
 		}
@@ -171,9 +170,12 @@
 	}
 
 	// The review reads the list, so what was just ticked off is saved first.
+	let waiting = $state(false);
 	async function review() {
-		await settled();
-		goto(resolve(`/handla/genomgang?vecka=${data.weekStart}`));
+		waiting = true;
+		const saved = await list.settled();
+		waiting = false;
+		if (saved) goto(resolve(`/handla/genomgang?vecka=${data.weekStart}`));
 	}
 
 	function undoCheck(actionTaken: boolean) {
@@ -213,7 +215,13 @@
 >
 	{#snippet actions()}
 		{#if toBuy.length && !making}
-			<button type="button" class="kh-icon-btn" aria-label="Skicka listan" onclick={review}>
+			<button
+				type="button"
+				class="kh-icon-btn"
+				aria-label="Skicka listan"
+				disabled={waiting}
+				onclick={review}
+			>
 				<Icon name="share" />
 			</button>
 		{/if}

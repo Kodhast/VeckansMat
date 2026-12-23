@@ -35,16 +35,19 @@ export const MAX_REPEAT_WEEKS = 12;
 export const favouriteWeeks = (settings: Settings) =>
 	Math.min(settings.favouriteRepeatWeeks, settings.repeatWeeks);
 
-/** A setting that is on or off, as sent and stored; another text is left for isValidSetting to refuse. */
-export const readSwitch = (value: string): boolean =>
-	(value === 'true' ? true : value === 'false' ? false : value) as boolean;
+/** A setting that is on or off, as sent and stored; undefined, which no setting may be, for other text. */
+export const readSwitch = (value: string): boolean | undefined =>
+	value === 'true' ? true : value === 'false' ? false : undefined;
 
 /** The columns after the item in the list sent as text, in their order. */
 export const textColumns = (settings: Pick<Settings, 'textListAmount'>): 'amount'[] =>
 	settings.textListAmount ? ['amount'] : [];
 
 /** Whether a value is one the form offers. */
-export function isValidSetting<K extends keyof Settings>(key: K, value: Settings[K]): boolean {
+export function isValidSetting<K extends keyof Settings>(
+	key: K,
+	value: Settings[K] | undefined
+): boolean {
 	if (key === 'menuRules') return typeof value === 'string';
 	if (key === 'memberPrices' || key === 'textListAmount') return typeof value === 'boolean';
 	const n = value as number;

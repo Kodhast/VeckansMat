@@ -1,4 +1,6 @@
-import { hold, type Fields } from './actions';
+import type { ActionResult } from '$app/forms';
+import { resolve } from '$app/paths';
+import { hold, postAction, putAway, type Fields } from './actions';
 import { Answers } from './answers.svelte';
 import { cleanText } from './names';
 import type { ShoppingItem } from './server/db/shopping';
@@ -46,14 +48,20 @@ function amountEdit(item: ShoppingItem, amount: string): Edit {
  */
 export class ShoppingList {
 	// The list as the latest change answered with it, per week.
-	#answers = new Answers<ShoppingItem[]>((answer, fields) =>
-		answer.items ? [String(fields.weekStart), answer.items as ShoppingItem[]] : null
+	// Always saved by Handla's actions: while going back the address is already another page's.
+	#answers = new Answers<ShoppingItem[]>(
+		(answer, fields) =>
+			answer.items ? [String(fields.weekStart), answer.items as ShoppingItem[]] : null,
+		resolve('/handla')
 	);
 	// Changes saved but not yet answered.
 	#edits = $state<Record<number, Edit & { change: number }>>({});
 	#editCount = 0;
-	// Each item's latest save, which the next one waits for, so they are saved in the order made.
-	#saves: Record<number, Promise<unknown>> = {};
+	// Every save so far, which the next one waits for. Saved one at a time, in the order made, each
+	// answer has every change before it, so none is shown as it was before. When the app is put
+	// away all are sent at once, or those still waiting could be lost.
+	#latest: Promise<unknown> = Promise.resolve();
+	#failures = 0;
 	// Items written in but not yet saved, per week.
 	#adding = $state<Record<string, string[]>>({});
 	// Items removed, hidden until the server has answered.
@@ -86,8 +94,33 @@ export class ShoppingList {
 		return this.#answers.failed;
 	}
 
-	post(action: string, fields: Fields) {
-		return this.#answers.post(action, { weekStart: this.data().weekStart, ...fields });
+	/** Saves a change, after those made before it. `unless` leaves it out if it is true by then. */
+	post(action: string, fields: Fields, unless = () => false): Promise<ActionResult | null> {
+		const { weekStart } = this.data();
+		const save = Promise.race([this.#latest, putAway()]).then(async () => {
+			if (unless()) return null;
+			const result = await this.#answers.post(action, { weekStart, ...fields });
+			if (result?.type !== 'success') this.#failures++;
+			return result;
+		});
+		this.#latest = Promise.all([this.#latest, save]);
+		return hold(save);
+	}
+
+	/** Waits until every change is saved, and answers whether all of them were. */
+	async settled(): Promise<boolean> {
+		const before = this.#failures;
+		let latest;
+		do await (latest = this.#latest);
+		while (latest !== this.#latest);
+		return this.#failures === before;
+	}
+
+	/** Has Claude make the list, which takes a while, so no change waits for it. */
+	async make() {
+		const result = await postAction('make', { weekStart: this.data().weekStart });
+		if (!result || result.type === 'error') this.#answers.failed = true;
+		return result;
 	}
 
 	async add(text: string) {
@@ -98,12 +131,11 @@ export class ShoppingList {
 		this.#adding[weekStart] = adding.toSpliced(adding.indexOf(text), 1);
 	}
 
-	/** Removes the items for good, and answers whether they were. */
-	async remove(ids: number[]): Promise<boolean> {
+	/** Removes the items for good. */
+	async remove(ids: number[]) {
 		for (const id of ids) this.#removing[id] = true;
-		const result = await this.post('remove', { id: ids });
+		await this.post('remove', { id: ids });
 		for (const id of ids) delete this.#removing[id];
-		return result?.type === 'success';
 	}
 
 	/** One step more or less. Of many quick taps only the last amount needs to be saved. */
@@ -184,14 +216,7 @@ export class ShoppingList {
 		const change = ++this.#editCount;
 		this.#edits[id] = { ...this.#edits[id], ...edit, change };
 		if (yields) this.#yielding[id] = change;
-		const { weekStart } = this.data();
-		const save = (this.#saves[id] ?? Promise.resolve()).then(async () => {
-			if (yields && this.#yielding[id] !== change) return;
-			await this.post(action, { weekStart, id, ...fields });
-		});
-		this.#saves[id] = save;
-		await hold(save);
-		if (this.#saves[id] === save) delete this.#saves[id];
+		await this.post(action, { id, ...fields }, () => yields && this.#yielding[id] !== change);
 		if (this.#edits[id]?.change === change) delete this.#edits[id];
 	}
 }
