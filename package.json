@@ -1,7 +1,7 @@
 {
 	"name": "veckansmat",
 	"private": true,
-	"version": "0.32.0",
+	"version": "0.33.0",
 	"description": "Veckomeny och inköpslista för hushållet",
 	"type": "module",
 	"engines": {
@@ -24,6 +24,7 @@
 		"eval:handla": "vitest run --config evals/vitest.config.ts evals/handla",
 		"eval:sort": "vitest run --config evals/vitest.config.ts evals/sort",
 		"eval:erbjudanden": "vitest run --config evals/vitest.config.ts evals/erbjudanden",
+		"eval:coop": "vitest run --config evals/vitest.config.ts evals/coop",
 		"verify": "npm run check && npm run lint && npm run test",
 		"types": "wrangler types"
 	},

@@ -5,6 +5,9 @@ DELETE FROM claude_call;
 DELETE FROM person;
 DELETE FROM setting;
 DELETE FROM offer;
+DELETE FROM coop_store;
+DELETE FROM coop_department;
+DELETE FROM coop_choice;
 UPDATE offer_chain SET enabled = 0, store_id = NULL, store_name = NULL, fetched_at = NULL,
 	requested_at = NULL, error = NULL;
 

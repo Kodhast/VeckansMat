@@ -6,6 +6,7 @@
 	import Icon from '#lib/Icon.svelte';
 	import ItemSheet from '#lib/ItemSheet.svelte';
 	import Snackbar from '#lib/Snackbar.svelte';
+	import { byItem, groupOf, itemKey } from '#lib/coop.ts';
 	import { cleanText, plural } from '#lib/names.ts';
 	import type { ShoppingItem } from '#lib/server/db/shopping.ts';
 	import { BY_HAND, HOME, inStoreOrder, shoppingText, stepAmount } from '#lib/shopping.ts';
@@ -43,6 +44,34 @@
 		...others.filter(isKept)
 	]);
 
+	// The products at Coop, when the text has their number or price (#266).
+	let choices = $derived(data.choices && byItem(data.choices));
+	const choiceOf = (text: string) => choices?.get(itemKey(text));
+	let coopStatus = $derived.by(() => {
+		if (!choices) return null;
+		const count = (group: string) =>
+			rows.filter((row) => groupOf(choiceOf(row.text)) === group).length;
+		const lacks = data.columns.includes('number') ? 'artikelnummer' : 'pris';
+		const waiting = count('waiting');
+		if (waiting)
+			return {
+				title: `${plural(waiting, 'vara', 'varor')} saknar ${lacks}`,
+				detail:
+					'Claude föreslår en vara hos Coop för var och en. Första gången tar det någon minut.',
+				button: 'Välj varor hos Coop'
+			};
+		const [check, none] = [count('check'), count('none')];
+		return {
+			title: check
+				? `${plural(check, 'vara', 'varor')} att titta extra på`
+				: none
+					? `${plural(none, 'vara', 'varor')} utan ${lacks}`
+					: `Alla varor har ${lacks}`,
+			detail: check && none ? `${plural(none, 'vara', 'varor')} hittades inte hos Coop.` : '',
+			button: 'Se varorna hos Coop'
+		};
+	});
+
 	/** Deletes what is struck. What could not be deleted stands as before, and the page says so. */
 	function removeStruck() {
 		if (!struck.size) return;
@@ -68,9 +97,13 @@
 		leaving = false;
 		if (!saved) return;
 		if (navigation.type === 'popstate') history.go(navigation.delta);
-		// The only other way from here is the arrow when the review was opened by itself.
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- a view already resolved
-		else if (navigation.to) goto(navigation.to.url, { replaceState: true });
+		// To Handla only by the arrow when the review was opened by itself, which it takes the place
+		// of; the products at Coop come back here.
+		else if (navigation.to) {
+			const replaceState = navigation.to.route.id === '/handla';
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- a view already resolved
+			goto(navigation.to.url, { replaceState });
+		}
 	});
 
 	let draft = $state('');
@@ -84,7 +117,13 @@
 	let copied = $state(false);
 	let sendFailed = $state(false);
 	async function send() {
-		const text = shoppingText(rows, data.columns);
+		const text = shoppingText(
+			rows.map(({ text, amount }) => {
+				const product = choiceOf(text)?.product;
+				return { text, amount, number: product?.ean, price: product?.price };
+			}),
+			data.columns
+		);
 		sendFailed = false;
 		// What is struck can still be put back when the list was not sent.
 		if (await share(text)) removeStruck();
@@ -140,6 +179,16 @@
 				data.weekStart
 			).week}{/if}
 	</p>
+
+	{#if coopStatus && rows.length}
+		<section class="banner coop" aria-label="Varor hos Coop">
+			<strong>{coopStatus.title}</strong>
+			{#if coopStatus.detail}<span>{coopStatus.detail}</span>{/if}
+			<a class="kh-btn kh-btn--secondary" href="{resolve('/handla/coop')}?vecka={data.weekStart}">
+				{coopStatus.button}
+			</a>
+		</section>
+	{/if}
 
 	<form class="add" onsubmit={add}>
 		<Icon name="add" />
@@ -223,6 +272,20 @@
 {/if}
 
 <style>
+	.coop {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+	}
+
+	.coop strong {
+		font: var(--kh-type-item-title);
+	}
+
+	.coop a {
+		margin-block-start: var(--kh-space-s);
+	}
+
 	h2 {
 		margin: var(--kh-space-xs) 0 0 var(--kh-space-xs);
 		font: var(--kh-type-item-subtitle);

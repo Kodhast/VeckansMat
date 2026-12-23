@@ -3,6 +3,10 @@
 Det hushållet märker, en rad per ändring. Versionen höjs i PR:en som gör ändringen
 (se `.claude/skills/release/SKILL.md`).
 
+## 0.33.0
+
+- Textlistan kan ha artikelnummer och pris från Coop. Lägg till dem under Inställningar → Textlistan och skriv in ert postnummer. I "Gå igenom listan" föreslår Claude sedan en vara hos Coop för varje rad. Det osäkra står först, varje vara har bild och länk till Coop, och valet minns till nästa lista (#266).
+
 ## 0.32.0
 
 - Under Inställningar → Textlistan står det som ska vara med och det som inte ska vara med i var sin lista. Dra i prickarna för att ändra ordningen, som blir ordningen i texten ni skickar (#264).

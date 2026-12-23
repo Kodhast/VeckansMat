@@ -1,0 +1,316 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { answering, failing, message, reason } from '../../../../test/claude';
+import { useTestDb } from '../../../../test/d1';
+import { siteFetch } from '../../../../test/offer-sites.mjs';
+import { groupOf, itemKey, type ChooseStep } from '../../coop';
+import type { Ask } from '../claude/claude';
+import type { Wanted } from '../claude/coop-prompt';
+import {
+	chooseByHand,
+	findProducts,
+	getCoopChoices,
+	getCoopStore,
+	productsOf,
+	saveCoopStore,
+	saveDepartment
+} from '../db/coop';
+import { askProducts, chooseStep, doubt } from './choose';
+import { CoopError, StoreLostError, type CoopShop } from './pages';
+import { madeUpShop } from './shop';
+
+let db: D1Database;
+useTestDb((test) => (db = test));
+afterEach(() => vi.restoreAllMocks());
+
+const NOW = new Date('2026-10-26T10:00:00Z');
+const WEEK = '2026-10-26';
+const later = (days: number) => new Date(NOW.getTime() + days * 86_400_000);
+
+const LOK = '/varor/frukt-gronsaker/lok';
+const BROD = '/varor/brod/matbrod';
+const shop = () => madeUpShop(siteFetch() as typeof fetch);
+
+const onion: Wanted = { text: 'Gul lök', amount: '2 st' };
+const bread: Wanted = { text: 'Bröd', amount: null };
+
+/** Claude, which finds onions first on the shelf of onions and is unsure of the bread. */
+const claude = () =>
+	vi.fn<Ask>(async (params) => {
+		const text = (params.messages[0].content as { text: string }[])[0].text;
+		const [material, wanted] = text.split('<rows>');
+		const rows = [...wanted.matchAll(/^(\d+)\. ([^·\n]+)/gm)].map(([, n, name]) => {
+			const row = Number(n);
+			const place = /lök/i.test(name) ? 1 : /bröd/i.test(name) ? 2 : 0;
+			if (material.includes('<departments>')) return { row, departments: place ? [place] : [] };
+			const line = place && new RegExp(`^(\\d+)\\. ${place === 1 ? 'Gul lök' : 'Rågbröd'}`, 'm');
+			const product = line ? Number(line.exec(material)?.[1] ?? 0) : 0;
+			return { row, product, sure: place === 1, reason: place === 2 ? 'Ni skrev bara bröd' : '' };
+		});
+		return message({ rows });
+	});
+
+/** Takes steps until it is done, and answers with them. */
+async function chooseAll(items: Wanted[], ask: Ask, from = shop(), week = WEEK, now = NOW) {
+	const steps: ChooseStep['step'][] = [];
+	for (let i = 0; i < 10; i++) {
+		const { step } = await chooseStep(db, from, ask, week, items, now);
+		steps.push(step);
+		if (step === 'done') return steps;
+	}
+	throw new Error(`Never done: ${steps}`);
+}
+
+const choicesOf = async (items: Wanted[], week = WEEK) =>
+	new Map(
+		(
+			await getCoopChoices(
+				db,
+				items.map((i) => itemKey(i.text)),
+				week
+			)
+		).map((c) => [c.item, c])
+	);
+
+describe('choosing products', () => {
+	beforeEach(async () => saveCoopStore(db, '12345', await shop().findStore('12345'), NOW));
+
+	it('goes from departments to pages to products, and remembers them', async () => {
+		const ask = claude();
+		const items = [onion, bread, { text: 'Raketbränsle', amount: null }];
+		expect(await chooseAll(items, ask)).toEqual(['departments', 'read', 'pick', 'done']);
+		const choices = await choicesOf(items);
+		expect(choices.get('gul lök')).toMatchObject({
+			product: { ean: '2000000000011', price: '14,95 kr/kg' },
+			reason: '',
+			isNew: true
+		});
+		expect(groupOf(choices.get('bröd'))).toBe('check');
+		expect(groupOf(choices.get('raketbränsle'))).toBe('none');
+
+		// Next week nothing is asked about again but what was not found.
+		ask.mockClear();
+		expect(await chooseAll([onion, bread], ask, shop(), '2026-11-02', later(3))).toEqual(['done']);
+		expect(ask).not.toHaveBeenCalled();
+		expect((await choicesOf([onion], '2026-11-02')).get('gul lök')).toMatchObject({ isNew: false });
+		expect((await chooseAll(items, ask, shop(), '2026-11-02', later(3)))[0]).toBe('departments');
+	});
+
+	it("keeps the household's own choice, also of nothing", async () => {
+		await chooseAll([onion, bread], claude());
+		expect(await chooseByHand(db, WEEK, 'bröd', '2000000000059', NOW)).toBe(true);
+		expect(await chooseByHand(db, WEEK, 'gul lök', null, NOW)).toBe(true);
+		expect(await chooseByHand(db, WEEK, 'bröd', '9999999999999', NOW)).toBe(false);
+		expect(await chooseAll([onion, bread], claude(), shop(), '2026-11-02')).toEqual(['done']);
+		const choices = await choicesOf([onion, bread]);
+		expect(choices.get('bröd')).toMatchObject({
+			product: { name: 'Formfranska' },
+			reason: '',
+			byHand: true
+		});
+		expect(choices.get('gul lök')).toMatchObject({ product: null, byHand: true });
+	});
+
+	it('keeps a choice made by hand while Claude was choosing', async () => {
+		await chooseStep(db, shop(), claude(), WEEK, [bread], NOW);
+		await chooseStep(db, shop(), claude(), WEEK, [bread], NOW);
+		const answer = claude();
+		const slow: Ask = async (params) => {
+			await chooseByHand(db, WEEK, 'bröd', '2000000000059', NOW);
+			return answer(params);
+		};
+		await chooseStep(db, shop(), slow, WEEK, [bread], NOW);
+		expect((await choicesOf([bread])).get('bröd')).toMatchObject({
+			product: { name: 'Formfranska' },
+			byHand: true
+		});
+	});
+
+	it('reads prices again after a week, and says when a product is gone', async () => {
+		await chooseAll([onion, bread], claude());
+		const pages = siteFetch((url: string) =>
+			url.endsWith(LOK)
+				? Response.json({
+						results: {
+							items: [
+								{
+									ean: '2000000000011',
+									name: 'Gul lök',
+									salesUnit: 'Vikt',
+									salesPriceData: { b2cPrice: 16 }
+								}
+							]
+						}
+					})
+				: url.endsWith(BROD)
+					? Response.json({ results: { items: [] } })
+					: undefined
+		);
+		const ask = claude();
+		const steps = await chooseAll(
+			[onion, bread],
+			ask,
+			madeUpShop(pages as typeof fetch),
+			'2026-11-02',
+			later(8)
+		);
+		expect(steps).toEqual(['read', 'done']);
+		expect(ask).not.toHaveBeenCalled();
+		const choices = await choicesOf([onion, bread], '2026-11-02');
+		expect(choices.get('gul lök')).toMatchObject({ product: { price: '16 kr/kg' }, reason: '' });
+		// It keeps its number, and is never swapped without a word.
+		expect(choices.get('bröd')).toMatchObject({
+			product: { ean: '2000000000042' },
+			reason: 'Syns inte längre på Coops sida'
+		});
+	});
+
+	it('is another item when its text is changed', async () => {
+		await chooseAll([bread], claude());
+		expect((await choicesOf([{ text: 'Knäckebröd', amount: null }])).size).toBe(0);
+	});
+
+	it('says why when Coop does not answer, and goes on with what was read', async () => {
+		const ask = claude();
+		await chooseStep(db, shop(), ask, WEEK, [onion, bread], NOW);
+		const silent: CoopShop = {
+			...shop(),
+			readDepartments: async (_, paths, onread) => {
+				for (const path of paths) await onread(path, null);
+			}
+		};
+		await expect(chooseStep(db, silent, ask, WEEK, [onion, bread], NOW)).rejects.toThrow(
+			'Coop svarade inte'
+		);
+		// Not asked for again at once.
+		await expect(chooseStep(db, silent, ask, WEEK, [onion, bread], NOW)).rejects.toThrow(
+			'Några av Coops avdelningar'
+		);
+		expect(await chooseAll([onion, bread], ask, shop(), WEEK, later(1))).toEqual([
+			'read',
+			'pick',
+			'done'
+		]);
+	});
+
+	it('chooses from the departments that could be read', async () => {
+		const half: CoopShop = {
+			...shop(),
+			readDepartments: (store, paths, onread) =>
+				shop().readDepartments(store, paths, (path, products) =>
+					onread(path, path === BROD ? null : products)
+				)
+		};
+		const ask = claude();
+		const steps = [];
+		for (let i = 0; i < 3; i++)
+			steps.push((await chooseStep(db, half, ask, WEEK, [onion, bread], NOW)).step);
+		expect(steps).toEqual(['departments', 'read', 'pick']);
+		expect([...(await choicesOf([onion, bread])).keys()]).toEqual(['gul lök']);
+		await expect(chooseStep(db, half, ask, WEEK, [onion, bread], NOW)).rejects.toThrow(CoopError);
+	});
+
+	it('finds the store again when its cookies are too old or no longer give it', async () => {
+		const ask = claude();
+		await chooseStep(db, shop(), ask, WEEK, [onion], NOW);
+		const real = shop();
+		const findStore = vi.fn(real.findStore);
+		const readDepartments = vi.fn(real.readDepartments).mockRejectedValueOnce(new StoreLostError());
+		expect(await chooseAll([onion], ask, { findStore, readDepartments })).toEqual([
+			'read',
+			'read',
+			'pick',
+			'done'
+		]);
+		expect(findStore).toHaveBeenCalledExactlyOnceWith('12345');
+
+		await chooseAll([onion], ask, { findStore, readDepartments }, WEEK, later(40));
+		expect(findStore).toHaveBeenCalledTimes(2);
+		expect((await getCoopStore(db))?.foundAt).toBe(later(40).toISOString());
+	});
+
+	it('says whether Claude failed or the cap is spent, and saves nothing', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const step = (ask: Ask) => reason(chooseStep(db, shop(), ask, WEEK, [onion], NOW));
+		expect(await step(failing(new Error('nere')))).toBe('failed');
+		expect((await choicesOf([onion])).size).toBe(0);
+		await chooseStep(db, shop(), claude(), WEEK, [onion], NOW);
+		await chooseStep(db, shop(), claude(), WEEK, [onion], NOW);
+		// An answer without a single row would be asked for again for ever.
+		expect(await step(answering({ rows: [] }))).toBe('failed');
+	});
+});
+
+it('needs a store first', async () => {
+	await expect(chooseStep(db, shop(), claude(), WEEK, [onion], NOW)).rejects.toThrow('postnummer');
+});
+
+describe('the departments read', () => {
+	it('are let go when the store is another, and kept when it is the same', async () => {
+		const store = await shop().findStore('12345');
+		await saveCoopStore(db, '12345', store, NOW);
+		await saveDepartment(db, LOK, [], NOW);
+		await shop().readDepartments(store, [LOK], (path, p) => saveDepartment(db, path, p, NOW));
+		await saveCoopStore(db, '12346', store, NOW);
+		expect((await productsOf(db, [LOK])).get(LOK)).toHaveLength(2);
+		await saveCoopStore(db, '54321', { ...store, id: '900002' }, NOW);
+		expect((await productsOf(db, [LOK])).size).toBe(0);
+	});
+
+	it('are searched by every word, and without words by where the item belongs', async () => {
+		await saveCoopStore(db, '12345', await shop().findStore('12345'), NOW);
+		await chooseAll([onion, bread], claude());
+		const names = async (item: string, words: string[]) =>
+			(await findProducts(db, item, words, 30)).map((p) => p.name);
+		expect(await names('bröd', [])).toEqual(['Rågbröd skivat', 'Formfranska']);
+		expect(await names('bröd', ['lök'])).toEqual(['Gul lök', 'Röd lök']);
+		expect(await names('bröd', ['röd', 'lök'])).toEqual(['Röd lök']);
+		expect(await names('bröd', ['100%'])).toEqual([]);
+	});
+});
+
+describe("Claude's answer about products", () => {
+	const shelf = {
+		department: 'Bröd',
+		products: ['Rågbröd', 'Formfranska'].map((name, i) => ({
+			ean: `200000000000${i}`,
+			name,
+			brand: '',
+			size: '',
+			price: '20 kr',
+			image: null
+		}))
+	};
+	const row = (extra: object) => ({ row: 1, product: 1, sure: true, reason: '', ...extra });
+
+	it('tells one not found from one left out, and numbers that do not exist', async () => {
+		const rows = [bread, bread, bread];
+		const picks = await askProducts(
+			[shelf],
+			rows,
+			answering({ rows: [row({}), row({ row: 2, product: 99 }), row({ row: 7 })] })
+		);
+		expect(picks.get(0)?.product.name).toBe('Rågbröd');
+		expect(picks.get(1)).toBeNull();
+		expect(picks.has(2)).toBe(false);
+	});
+
+	it('is unsure also without a reason, and by the rules of the app', async () => {
+		const pick = async (answer: object) =>
+			(await askProducts([shelf], [bread], answering({ rows: [row(answer)] }))).get(0)?.reason;
+		expect(await pick({ sure: false })).toBe('Claude är osäker');
+		expect(await pick({ product: 2 })).toBe('Heter något annat hos Coop');
+	});
+
+	it.each([
+		['Mjölk', null, 'Mellanmjölk', ''],
+		['Krossade tomater', '2 burkar', 'Tomater krossade', ''],
+		['Kycklingfilé', '900 g', 'Kycklingbröstfilé', ''],
+		['Timjan', '1 kruka', 'Timjan Torkad', 'Kanske inte i kruka'],
+		['Timjan', '1 kruka', 'Timjan Kruka', ''],
+		['Skumtomtar', null, 'Marshmallows', 'Heter något annat hos Coop'],
+		// Nothing to compare.
+		['Ål', null, 'Fisk', '']
+	])('%s %s as %s', (text, amount, name, expected) => {
+		expect(doubt({ text, amount }, { ...shelf.products[0], name })).toBe(expected);
+	});
+});

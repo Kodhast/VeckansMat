@@ -32,6 +32,9 @@ async function clearTestDb(db: D1Database) {
 		db.prepare('DELETE FROM account'),
 		db.prepare('DELETE FROM setting'),
 		db.prepare('DELETE FROM offer'),
+		db.prepare('DELETE FROM coop_store'),
+		db.prepare('DELETE FROM coop_department'),
+		db.prepare('DELETE FROM coop_choice'),
 		db.prepare(
 			'UPDATE offer_chain SET enabled = 0, store_id = NULL, store_name = NULL, fetched_at = NULL, requested_at = NULL, error = NULL'
 		)

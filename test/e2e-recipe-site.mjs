@@ -135,11 +135,37 @@ function offers(text) {
 	};
 }
 
+/** Each row in the department, or as the product, whose name has the row's first word in it. */
+function coop(text, departments) {
+	const lines = [...text.split('<rows>')[0].matchAll(/^(\d+)\. (.+)/gm)];
+	const rows = [...text.split('<rows>')[1].matchAll(/^(\d+)\. ([^·\n]+)/gm)];
+	const find = (row) => {
+		const word = row.toLowerCase().trim().split(' ').at(-1);
+		return Number(lines.find(([, , name]) => name.toLowerCase().includes(word))?.[1] ?? 0);
+	};
+	return {
+		rows: rows.map(([, number, row]) => {
+			const n = find(row);
+			if (departments) return { row: Number(number), departments: n ? [n] : [] };
+			// The bread is one of several, as a real household's would be.
+			const sure = !/bröd/i.test(row);
+			return {
+				row: Number(number),
+				product: n,
+				sure,
+				reason: n && !sure ? 'Ni skrev bara bröd' : ''
+			};
+		})
+	};
+}
+
 /** What the stand-in reads from a request: a recipe by what the text says, and its cost. */
 function claude(request) {
 	const content = request.messages[0].content;
 	const text = content.map((block) => block.text ?? '').join('\n');
 	const { properties } = request.output_config.format.schema;
+	if (text.includes('<departments>')) return [coop(text, true)];
+	if (text.includes('<products>')) return [coop(text, false)];
 	if (properties.rows) return [menu(text)];
 	if (properties.items) return [shopping(text)];
 	if (properties.dishes) return [categories(text)];

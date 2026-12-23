@@ -1,0 +1,297 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { postAction } from '#lib/actions.ts';
+	import BackButton from '#lib/BackButton.svelte';
+	import CoopLink from '#lib/CoopLink.svelte';
+	import CoopPicture from '#lib/CoopPicture.svelte';
+	import CoopSheet from '#lib/CoopSheet.svelte';
+	import {
+		byItem,
+		groupOf,
+		GROUPS,
+		itemKey,
+		productText,
+		type ChooseStep,
+		type CoopChoice,
+		type CoopProduct
+	} from '#lib/coop.ts';
+	import { goBack } from '#lib/subview.ts';
+	import type { PageProps } from './$types';
+
+	// The product at Coop for every item left to buy (#266): Claude suggests, and the household
+	// looks at what it was unsure of. What is chosen is remembered to the next list.
+	let { data }: PageProps = $props();
+	type Item = PageProps['data']['items'][number];
+
+	let chosen = $derived(data.choices);
+	// Chosen here, shown before it is saved.
+	let own = $state<Record<string, CoopChoice>>({});
+	let choices = $derived(new Map([...byItem(chosen), ...Object.entries(own)]));
+	let groups = $derived(
+		GROUPS.map((group) => ({
+			...group,
+			items: data.items.filter((item) => groupOf(choices.get(itemKey(item.text))) === group.key)
+		})).filter((group) => group.items.length)
+	);
+
+	let progress = $state<string | null>(null);
+	let failed = $state<string | null>(null);
+	let left = new AbortController();
+
+	/** Asks for one step after another until every item has its product. */
+	async function choose() {
+		if (progress || !data.hasStore || !data.items.length) return;
+		failed = null;
+		progress = 'Letar efter varorna …';
+		// So that a fault can never have the phone ask for ever.
+		for (let step = 0; step < 60; step++) {
+			const answer = await nextStep();
+			if (left.signal.aborted) return;
+			if ('error' in answer) {
+				failed = answer.error;
+				break;
+			}
+			chosen = answer.choices;
+			if (answer.step === 'done') break;
+			progress = answer.left
+				? `Läser Coops avdelningar, ${answer.left} kvar …`
+				: 'Claude väljer varor …';
+		}
+		progress = null;
+	}
+
+	async function nextStep(): Promise<(ChooseStep & { choices: CoopChoice[] }) | { error: string }> {
+		const body = new FormData();
+		body.append('weekStart', data.weekStart);
+		try {
+			const response = await fetch(resolve('/handla/coop/valj'), {
+				method: 'POST',
+				body,
+				signal: left.signal
+			});
+			return await response.json();
+		} catch {
+			return { error: 'Det gick inte att välja varor. Kontrollera nätet och försök igen.' };
+		}
+	}
+
+	onMount(() => {
+		choose();
+		return () => left.abort();
+	});
+
+	let editing = $state<Item | null>(null);
+	let notSaved = $state<string | null>(null);
+
+	async function pick(item: { text: string }, product: CoopProduct | null) {
+		editing = null;
+		notSaved = null;
+		const key = itemKey(item.text);
+		own[key] = { item: key, product, reason: '', byHand: true, isNew: true };
+		const fields = { weekStart: data.weekStart, item: key, ean: product?.ean ?? '' };
+		const result = await postAction('pick', fields, resolve('/handla/coop'));
+		if (result?.type === 'success') return;
+		delete own[key];
+		notSaved =
+			result?.type === 'failure'
+				? String(result.data?.error)
+				: 'Det gick inte att spara. Kontrollera nätet och försök igen.';
+	}
+
+	let review = $derived(`${resolve('/handla/genomgang')}?vecka=${data.weekStart}`);
+	// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above
+	const done = () => goBack(history, () => goto(review, { replaceState: true }));
+</script>
+
+<svelte:head>
+	<title>Varor hos Coop – Veckans mat</title>
+</svelte:head>
+
+<header class="kh-topbar">
+	<BackButton home={review} />
+	<h1 class="kh-topbar__title"><kh-dots></kh-dots><span>Varor hos Coop</span></h1>
+</header>
+
+<main class="page">
+	{#if !data.hasStore}
+		<p class="banner">
+			Skriv in ert postnummer först, så att varorna och priserna blir från rätt butik.
+			<a href={resolve('/installningar')}>Till Inställningar, Textlistan</a>
+		</p>
+	{:else}
+		<p class="hint">Tryck på en rad för att byta vara. Valen minns till nästa lista.</p>
+	{/if}
+	{#if progress}
+		<div class="banner progress" role="status">
+			<kh-dots bouncing></kh-dots>
+			<span>{progress}</span>
+		</div>
+	{/if}
+	{#if failed}
+		<div class="error failed" role="alert">
+			<span>{failed} Listan går att skicka ändå.</span>
+			<button type="button" class="kh-btn kh-btn--secondary kh-btn--compact" onclick={choose}>
+				Försök igen
+			</button>
+		</div>
+	{/if}
+	{#if notSaved}<p class="error" role="alert">{notSaved}</p>{/if}
+
+	{#each groups as group (group.key)}
+		<h2 class={group.key}><span>{group.title}</span><span>{group.items.length}</span></h2>
+		<ul class="kh-card" aria-label={group.title}>
+			{#each group.items as item (item.text)}
+				{@const choice = choices.get(itemKey(item.text))}
+				{@const product = choice?.product ?? null}
+				<li>
+					<button type="button" aria-label="Byt vara: {item.text}" onclick={() => (editing = item)}>
+						<CoopPicture {product} />
+						<span class="kh-row__text">
+							<span class="kh-row__title">
+								{item.text} <span class="amount">{item.amount}</span>
+							</span>
+							<span class="kh-row__subtitle">
+								{#if product}
+									{productText(product)} · <b>{product.price}</b>
+								{:else if choice?.byHand}
+									Skickas utan nummer och pris
+								{:else}
+									Välj vara själv
+								{/if}
+							</span>
+							{#if choice?.reason}<span class="reason">{choice.reason}</span>{/if}
+						</span>
+					</button>
+					{#if product}<CoopLink {product} />{/if}
+				</li>
+			{/each}
+		</ul>
+	{:else}
+		<p class="hint">Inget är kvar att köpa.</p>
+	{/each}
+</main>
+
+<div class="done">
+	<button type="button" class="kh-btn kh-btn--primary kh-btn--block" onclick={done}>Klar</button>
+</div>
+
+<CoopSheet
+	item={editing}
+	choice={editing ? choices.get(itemKey(editing.text)) : undefined}
+	onpick={pick}
+	onclose={() => (editing = null)}
+/>
+
+<style>
+	h2 {
+		margin: var(--kh-space-xs) var(--kh-space-xs) 0;
+		display: flex;
+		justify-content: space-between;
+		font: var(--kh-type-item-subtitle);
+		font-weight: 600;
+		color: var(--kh-on-surface-variant);
+	}
+
+	/* The count stands at the other end, so the dots would only crowd the line. */
+	h2::before {
+		display: none !important;
+	}
+
+	h2.check,
+	.reason {
+		color: light-dark(#8a3d00, #ffb68a);
+	}
+
+	h2.none {
+		color: var(--kh-error);
+	}
+
+	h2.new {
+		color: light-dark(#2f5a1c, #a9d68f);
+	}
+
+	ul {
+		margin: 0;
+		padding: 0;
+		gap: 0;
+		list-style: none;
+		overflow: hidden;
+	}
+
+	li {
+		background: var(--kh-row-tint);
+		display: flex;
+		align-items: center;
+	}
+
+	li + li {
+		border-top: 1px solid var(--kh-outline-variant);
+	}
+
+	li button {
+		flex: 1;
+		min-width: 0;
+		padding: 7px 0 7px var(--kh-space-m);
+		border: 0;
+		background: transparent;
+		color: inherit;
+		font: inherit;
+		text-align: start;
+		display: flex;
+		align-items: center;
+		gap: var(--kh-space-m);
+		cursor: pointer;
+	}
+
+	li button:focus-visible {
+		outline: 2px solid var(--kh-primary);
+		outline-offset: -2px;
+		border-radius: var(--kh-radius-row);
+	}
+
+	.kh-row__text {
+		overflow-wrap: anywhere;
+	}
+
+	.amount {
+		font-weight: 400;
+		color: var(--kh-on-surface-variant);
+	}
+
+	b {
+		font-weight: inherit;
+		color: var(--kh-on-surface);
+		white-space: nowrap;
+	}
+
+	.reason {
+		font: var(--kh-type-item-subtitle);
+		font-weight: 600;
+	}
+
+	.progress,
+	.failed {
+		display: flex;
+		align-items: center;
+		gap: var(--kh-space-m);
+	}
+
+	.failed {
+		flex-wrap: wrap;
+		justify-content: space-between;
+	}
+
+	/* The view's one main action stays at the thumb while the list scrolls behind it. */
+	.done {
+		position: sticky;
+		bottom: 0;
+		z-index: 1;
+		max-width: 40rem;
+		margin: 0 auto;
+		padding: var(--kh-space-m) var(--kh-space-l)
+			calc(var(--kh-space-l) + env(safe-area-inset-bottom));
+		background: var(--app-page);
+	}
+</style>

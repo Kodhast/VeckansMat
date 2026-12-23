@@ -95,6 +95,13 @@ de kedjor och den butik hushållet valt i Hushållet. Claude väljer gärna rät
 med det som är på extrapris när veckan föreslås, men hushållets regler och krav
 går först. Se [beslut 0023](beslut/0023-erbjudanden.md).
 
+## Artikelnummer och pris
+
+Ändrat 2026-12-23 (#266). Den som beställer efter textlistan behöver hitta rätt vara
+snabbt. Claude föreslår därför en vara hos Coop för varje rad, och textlistan kan
+ha varans nummer och pris. Appen beställer inget och loggar aldrig in hos Coop. Se
+[beslut 0032](beslut/0032-varor-hos-coop.md).
+
 ## Öppna frågor
 
 - Vilka krav per person ska stödjas från start (allergier, ogillar, kost)?

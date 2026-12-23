@@ -1,8 +1,15 @@
 // The household's settings for every week, with the limits the form keeps to.
 
-/** What a row of the list sent as text can have: the item's name and its amount. */
-export const TEXT_COLUMNS = ['text', 'amount'] as const;
+/**
+ * What a row of the list sent as text can have: the item's name and its amount, and the number and
+ * the price of the product chosen for it at Coop (#266).
+ */
+export const TEXT_COLUMNS = ['number', 'text', 'amount', 'price'] as const;
 export type TextColumn = (typeof TEXT_COLUMNS)[number];
+
+/** Whether the columns need a product chosen at Coop. */
+export const usesCoop = (columns: readonly TextColumn[]) =>
+	columns.includes('number') || columns.includes('price');
 
 export interface Settings {
 	/** Free text that Claude reads, such as "Fish once a week". */
@@ -28,7 +35,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	repeatWeeks: 4,
 	favouriteRepeatWeeks: 2,
 	memberPrices: true,
-	textListColumns: TEXT_COLUMNS
+	textListColumns: ['text', 'amount']
 };
 
 export const MAX_NEW_DISHES = 3;

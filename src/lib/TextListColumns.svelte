@@ -1,21 +1,44 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { resolve } from '$app/paths';
+	import CoopDelivery from '#lib/CoopDelivery.svelte';
 	import Icon from '#lib/Icon.svelte';
 	import { hold, postAction, putAway } from '#lib/actions.ts';
-	import { TEXT_COLUMNS, type TextColumn } from '#lib/household.ts';
+	import { TEXT_COLUMNS, usesCoop, type TextColumn } from '#lib/household.ts';
 	import { moved, reorderHandle } from '#lib/reorder.ts';
 	import { shoppingText } from '#lib/shopping.ts';
 
 	// What each row of the shopping list has when it is sent as text, and in which order (#264).
-	let { saved }: { saved: readonly TextColumn[] } = $props();
+	let {
+		saved,
+		delivery
+	}: {
+		saved: readonly TextColumn[];
+		/** The postcode Coop delivers to, and from which store, when one is written in. */
+		delivery: { postcode: string; storeName: string } | null;
+	} = $props();
 
-	const LABELS: Record<TextColumn, string> = { text: 'Namn', amount: 'Mängd' };
+	const LABELS: Record<TextColumn, string> = {
+		number: 'Artikelnummer',
+		text: 'Namn',
+		amount: 'Mängd',
+		price: 'Pris'
+	};
+	const DETAILS: Partial<Record<TextColumn, string>> = {
+		number: 'Från den valda varan hos Coop',
+		text: 'Alltid med',
+		price: 'Per förpackning eller kilo, från Coop'
+	};
 
 	// Changed at once, and saved right after.
 	let columns = $derived(saved);
 	let left = $derived(TEXT_COLUMNS.filter((column) => !columns.includes(column)));
-	let example = $derived(shoppingText([{ text: 'Mjölk', amount: '3 st' }], columns));
+	let example = $derived(
+		shoppingText(
+			[{ number: '2000000000042', text: 'Mjölk', amount: '3 st', price: '12,95 kr' }],
+			columns
+		)
+	);
 	let failed = $state(false);
 
 	let drag = $state<{ from: number; top: number; gap: number | null } | null>(null);
@@ -83,7 +106,7 @@
 {#snippet text(column: TextColumn)}
 	<span class="kh-row__text">
 		<span class="kh-row__title">{LABELS[column]}</span>
-		{#if column === 'text'}<span class="kh-row__subtitle">Alltid med</span>{/if}
+		{#if DETAILS[column]}<span class="kh-row__subtitle">{DETAILS[column]}</span>{/if}
 	</span>
 {/snippet}
 
@@ -168,6 +191,7 @@
 	<span class="kh-row__subtitle">Så blir en rad</span>
 	<span class="example-row">{example}</span>
 </section>
+{#if usesCoop(columns)}<CoopDelivery saved={delivery} />{/if}
 {#if failed}
 	<p class="error-text" role="alert">Det gick inte att spara. Försök igen.</p>
 {/if}
