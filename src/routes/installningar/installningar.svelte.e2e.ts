@@ -142,11 +142,11 @@ test('chains and a store are chosen for the offers, and fetched at once', async 
 	await page.getByRole('searchbox', { name: 'Sök på ort eller butik' }).press('Enter');
 	await page.getByRole('button', { name: /Stora Coop Exempelby/ }).click();
 	await expect(coop).toContainText('Stora Coop Exempelby');
-	await expect(page.getByText(/Senast .+: 9 erbjudanden\./)).toBeVisible();
+	await expect(page.getByText(/Senast .+: 10 erbjudanden\./)).toBeVisible();
 
 	await saved(page);
 	await lidl.getByRole('switch', { name: 'Lidl' }).click();
-	await expect(page.getByText(/: 6 erbjudanden\./)).toBeVisible();
+	await expect(page.getByText(/: 7 erbjudanden\./)).toBeVisible();
 	await page.getByRole('switch', { name: 'Räkna med medlemspriser' }).click();
 
 	await open(page, '/installningar');
