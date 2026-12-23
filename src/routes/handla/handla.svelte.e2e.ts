@@ -521,10 +521,15 @@ test('without a share sheet the list is copied, and a closed one is no error', a
 
 	const other = await context.newPage();
 	await review(other, 'is closed');
+	await other.getByRole('button', { name: 'Ta bort Blåbär' }).click();
 	await send(other);
 	await expect(other.getByRole('button', { name: 'Klar, skicka listan' })).toBeEnabled();
 	await expect(other.getByText('Listan är kopierad')).toHaveCount(0);
 	await expect(other.getByRole('alert')).toHaveCount(0);
+	// Not sent, so what is struck can still be put back.
+	await other.getByRole('button', { name: 'Ångra: Blåbär' }).click();
+	await saved(other);
+	await expect(other.getByRole('button', { name: 'Ta bort Blåbär' })).toBeVisible();
 });
 
 test('two phones change different items without undoing each other', async ({ page, context }) => {
@@ -610,6 +615,52 @@ test('what could not be saved is said before the view is left', async ({ page })
 	await expect(page.getByRole('alert')).toContainText('Det gick inte att spara');
 	await expect(page.getByRole('checkbox', { name: 'Kanel' })).not.toBeChecked();
 	await expect(page).toHaveURL(/\/handla$/);
+});
+
+test('the review is left as usual while Claude makes another week’s list', async ({ page }) => {
+	await open(page, '/handla');
+	let release = () => {};
+	const held = new Promise<void>((done) => (release = done));
+	await page.route(/handla\?\/make$/, async (route) => {
+		await held;
+		await route.continue();
+	});
+	const otherWeek = page.locator('.week-nav a.kh-icon-btn');
+	const status = page.getByRole('status').filter({ hasText: 'Claude gör listan' });
+	await otherWeek.click();
+	await expect(page).toHaveURL(/vecka=/);
+	await page.getByRole('button', { name: /listan från veckan/ }).click();
+	await expect(status).toBeVisible();
+	await otherWeek.click();
+	await expect(status).toBeHidden();
+	await page.getByRole('button', { name: 'Skicka listan' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Gå igenom listan');
+	await page.getByRole('link', { name: 'Tillbaka' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Handla');
+	release();
+	await saved(page);
+});
+
+test('one who goes elsewhere while the list is saved is not pulled to the review', async ({
+	page
+}) => {
+	await open(page, '/handla');
+	await page.route(/handla\?\/check$/, async (route) => {
+		await new Promise((done) => setTimeout(done, 800));
+		await route.continue();
+	});
+	const kanel = page.getByRole('checkbox', { name: 'Kanel' });
+	await kanel.click();
+	await page.getByRole('button', { name: 'Skicka listan' }).click();
+	await page.getByRole('link', { name: 'Rätter' }).click();
+	await expect(page).toHaveURL(/\/ratter$/);
+	await saved(page);
+	await page.waitForTimeout(300);
+	await expect(page).toHaveURL(/\/ratter$/);
+	await open(page, '/handla');
+	await page.getByRole('button', { name: /I korgen/ }).click();
+	await kanel.click();
+	await saved(page);
 });
 
 test('without the amount in Inställningar only the items are sent', async ({ page }) => {

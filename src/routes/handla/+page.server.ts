@@ -3,7 +3,7 @@ import { env } from 'cloudflare:workers';
 import { askFor } from '#lib/server/claude/claude.ts';
 import {
 	addShoppingItem,
-	deleteShoppingItem,
+	deleteShoppingItems,
 	getShoppingBasis,
 	getShoppingList,
 	keepShoppingItemAmount,
@@ -125,7 +125,7 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const weekStart = weekOf(form);
 		const ids = form.getAll('id').map(toId);
-		await Promise.all(ids.map((id) => deleteShoppingItem(env.DB, id)));
+		await deleteShoppingItems(env.DB, ids);
 		return { items: await getShoppingList(env.DB, weekStart) };
 	}
 };

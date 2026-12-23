@@ -51,9 +51,7 @@ export async function postAction(
 	for (const [name, value] of Object.entries(fields)) {
 		for (const v of Array.isArray(value) ? value : [value]) body.append(name, String(v));
 	}
-	let result: ActionResult | null = null;
-	track(1);
-	try {
+	const answer = async () => {
 		const response = await fetch(`${page}?/${action}`, {
 			method: 'POST',
 			body,
@@ -61,10 +59,7 @@ export async function postAction(
 			// Sent to the end even if the app is closed meanwhile.
 			keepalive: true
 		});
-		result = deserialize(await response.text());
-	} catch {
-		// No answer.
-	}
-	track(-1);
-	return result;
+		return deserialize(await response.text());
+	};
+	return hold(answer().catch(() => null));
 }

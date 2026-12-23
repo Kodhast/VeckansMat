@@ -477,6 +477,14 @@ export async function deleteShoppingItem(db: D1Database, id: number): Promise<Re
 	};
 }
 
+/** Removes items for good, however many: D1 limits the queries of one request. */
+export async function deleteShoppingItems(db: D1Database, ids: number[]): Promise<void> {
+	await db
+		.prepare('DELETE FROM shopping_item WHERE id IN (SELECT value FROM json_each(?))')
+		.bind(JSON.stringify(ids))
+		.run();
+}
+
 /** Puts a removed item back where it was on the week's list, with the lines of dishes that still exist. */
 export async function restoreShoppingItem(
 	db: D1Database,

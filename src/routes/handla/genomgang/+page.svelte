@@ -2,7 +2,6 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { isSaving } from '#lib/actions.ts';
 	import BackButton from '#lib/BackButton.svelte';
 	import Icon from '#lib/Icon.svelte';
 	import ItemSheet from '#lib/ItemSheet.svelte';
@@ -47,17 +46,16 @@
 	/** Deletes what is struck. What could not be deleted stands as before, and the page says so. */
 	function removeStruck() {
 		if (!struck.size) return;
-		const ids = [...struck];
 		// Hidden until deleted, so they are not seen unstruck.
-		list.remove(ids);
-		for (const id of ids) struck.delete(id);
+		list.remove([...struck]);
+		struck.clear();
 	}
 
 	// Handla reads the list, so it is not gone to until everything is saved, and not at all when
 	// something was not. Going back once more leaves without waiting.
 	let leaving = $state(false);
 	beforeNavigate(async (navigation) => {
-		if (navigation.willUnload || (!struck.size && !isSaving())) return;
+		if (navigation.willUnload || (!struck.size && !list.saving)) return;
 		if (leaving) {
 			leaving = false;
 			return;
@@ -88,25 +86,28 @@
 	async function send() {
 		const text = shoppingText(rows, data.columns);
 		sendFailed = false;
-		// Shared first, since the phone only allows it right after the tap.
-		const sent = share(text);
-		removeStruck();
-		await sent;
+		// What is struck can still be put back when the list was not sent.
+		if (await share(text)) removeStruck();
 	}
 
-	/** Opens the phone's share sheet, or copies the text where there is none. */
-	async function share(text: string) {
+	/** Opens the phone's share sheet, or copies the text where there is none; answers whether it did. */
+	async function share(text: string): Promise<boolean> {
 		try {
-			if (navigator.share) return await navigator.share({ text });
+			if (navigator.share) {
+				await navigator.share({ text });
+				return true;
+			}
 		} catch (e) {
 			// Closed without choosing where to send it.
-			if (e instanceof DOMException && e.name === 'AbortError') return;
+			if (e instanceof DOMException && e.name === 'AbortError') return false;
 		}
 		try {
 			await navigator.clipboard.writeText(text);
 			copied = true;
+			return true;
 		} catch {
 			sendFailed = true;
+			return false;
 		}
 	}
 </script>

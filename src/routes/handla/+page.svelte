@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { goto, invalidateAll } from '$app/navigation';
+	import { beforeNavigate, goto, invalidateAll, preloadCode } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import AddItemSheet from '#lib/AddItemSheet.svelte';
 	import { onFabRequest } from '#lib/fabMenu.ts';
@@ -28,8 +28,6 @@
 
 	const list = new ShoppingList(() => data);
 
-	// A tap shows at once, before the server has answered.
-	let pendingChecked = $state<Record<number, boolean>>({});
 	let addOpen = $state(false);
 	onFabRequest('add-item', () => (addOpen = true));
 	// Per week, so that the other week shows its own list meanwhile.
@@ -47,9 +45,8 @@
 	let notNow = $state<Record<string, string>>({});
 	let listError = $derived(listErrors[data.weekStart]);
 
-	const isChecked = (item: ShoppingItem) => pendingChecked[item.id] ?? item.checked;
-	let toBuy = $derived(list.items.filter((item) => !isChecked(item)));
-	let basket = $derived(list.items.filter(isChecked));
+	let toBuy = $derived(list.items.filter((item) => !item.checked));
+	let basket = $derived(list.items.filter((item) => item.checked));
 
 	// Written by hand first, under the field they are written in, then the store's sections in
 	// their order; a list of the recipes' lines has a heading per dish.
@@ -121,13 +118,10 @@
 		delete makingWeeks[weekStart];
 	}
 
-	async function check(item: ShoppingItem, checked: boolean) {
-		pendingChecked[item.id] = checked;
+	function check(item: ShoppingItem, checked: boolean) {
 		if (checked) basketed = item;
 		else if (basketed?.id === item.id) basketed = null;
-		await list.post('check', { id: item.id, checked: String(checked) });
-		// A newer tap on the same item stays until its own answer comes.
-		if (pendingChecked[item.id] === checked) delete pendingChecked[item.id];
+		list.check(item, checked);
 	}
 
 	// How many items ask, and how many did when the notice was closed, per week on this phone; it
@@ -173,10 +167,16 @@
 	let waiting = $state(false);
 	async function review() {
 		waiting = true;
+		preloadCode('/handla/genomgang');
+		const { weekStart } = data;
 		const saved = await list.settled();
+		if (saved && waiting) goto(resolve(`/handla/genomgang?vecka=${weekStart}`));
 		waiting = false;
-		if (saved) goto(resolve(`/handla/genomgang?vecka=${data.weekStart}`));
 	}
+	// Gone elsewhere meanwhile, one is not pulled back to the review.
+	beforeNavigate(() => {
+		waiting = false;
+	});
 
 	function undoCheck(actionTaken: boolean) {
 		if (!basketed) return;
@@ -199,7 +199,7 @@
 		question={questionOf(item)}
 		note={noteOf(item)}
 		dishes={dishesOf(item)}
-		checked={isChecked(item)}
+		checked={item.checked}
 		oncheck={(checked) => check(item, checked)}
 		onamount={() => (list.editing = { item, focus: 'amount' })}
 		onedit={() => (list.editing = { item, focus: 'text' })}
