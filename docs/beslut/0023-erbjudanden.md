@@ -35,7 +35,8 @@ Reglerna:
 - Hämtning en gång i veckan: en Cron Trigger var tionde minut måndag 05:00–05:50 UTC, inom
   Willys besökstid i `robots.txt`. Varje körning hämtar en kedja, den som frågades för längst
   sedan bland dem som saknar veckans erbjudanden, så att en kedja som felar provas igen och
-  varje körning håller sig kort.
+  varje körning håller sig kort. Dagen skrivs `mon` i `wrangler.jsonc`: Cloudflare räknar 1 som
+  söndag, och till december 2026 hämtades erbjudandena därför en dag för tidigt (#253).
 - Hämtning direkt när hushållet väljer butik eller slår på en kedja, och butikssök när någon
   söker. Det är samma frågor som en person gör på kedjans sida, en åt gången.
 - Willys ber om 10 s mellan anrop. Innan erbjudandena hämtas väntar appen tills det gått 10 s

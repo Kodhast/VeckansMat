@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useTestDb } from '../../../../test/d1';
 import { siteFetch } from '../../../../test/offer-sites.mjs';
@@ -188,3 +189,10 @@ describe('searching for stores', () => {
 async function isStaleNow(chain: 'ica') {
 	return isStale(await getChain(db, chain), MONDAY_MORNING);
 }
+
+it('fetches on Mondays: Cloudflare counts 1 as Sunday, so the day is written by name (#253)', () => {
+	const config = readFileSync('wrangler.jsonc', 'utf8');
+	const crons = [...config.matchAll(/"crons":\s*\["([^\]]*)"\]/g)].map(([, cron]) => cron);
+	expect(crons).toHaveLength(1);
+	expect(crons[0].split(' ').at(-1)).toBe('mon');
+});
