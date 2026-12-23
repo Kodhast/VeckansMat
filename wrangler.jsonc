@@ -11,8 +11,9 @@
 	},
 	"workers_dev": true,
 	// The week's offers, every ten minutes on Monday morning, one chain each run. Within the hours
-	// Willys's robots.txt asks for. Inherited by env.preview. See docs/beslut/0023-erbjudanden.md.
-	"triggers": { "crons": ["*/10 5 * * 1"] },
+	// Willys's robots.txt asks for. The day is written by name, since Cloudflare counts 1 as Sunday.
+	// Inherited by env.preview. See docs/beslut/0023-erbjudanden.md.
+	"triggers": { "crons": ["*/10 5 * * mon"] },
 	"preview_urls": false,
 	// Workers Logs keeps console.error from the app, such as why a call to Claude failed, so it can
 	// be read in the dashboard afterwards. Inherited by env.preview.
