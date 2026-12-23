@@ -30,7 +30,7 @@ samma form:
   I december 2026 bytte Coop adress och form på svaret (#254): `categories[]` med "Alla" först
   och sedan en grupp per avdelning. Medlemspriserna är de vars `dealRole` innehåller `MF`. Det
   är läst ur sidan, inte dokumenterat av Coop. Ett pris i en form appen inte känner till hoppas
-  över.
+  över, och likaså ett erbjudande med köpvillkor (`offerRulesText`).
 
 Reglerna:
 

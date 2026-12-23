@@ -236,11 +236,18 @@ describe('Coop', () => {
 		expect(compared('')).toBe('');
 	});
 
-	it('leaves out an offer whose price is of a kind it does not know', () => {
+	it('leaves out an offer whose price would be shown wrong', () => {
 		const [first, second] = slim() as Record<string, unknown>[];
-		const unknown = { ...second, priceTerm: { termStyle: 'ladder', steps: [] } };
-		expect(coop.parseOffers([first, unknown]).map((o) => o.name)).toEqual(['Nötfärs']);
-		expect(() => coop.parseOffers([unknown])).toThrow(OfferError);
+		for (const change of [
+			{ priceTerm: { termStyle: 'ladder', offerPrice: 20, quantityOfMeasure: 1 } },
+			{ priceTerm: { termStyle: 'percentageOff', percentageOff: 30, quantityOfMeasure: 2 } },
+			{ priceTerm: undefined },
+			{ offerRulesText: 'Handla andra varor för 500:- så får du köpa:' }
+		]) {
+			const odd = { ...second, ...change };
+			expect(coop.parseOffers([first, odd]).map((o) => o.name)).toEqual(['Nötfärs']);
+			expect(() => coop.parseOffers([odd])).toThrow(OfferError);
+		}
 	});
 
 	it("finds stores in the sitemap by name, without å, ä and ö, and opens the store's page", async () => {

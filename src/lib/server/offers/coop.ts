@@ -95,7 +95,8 @@ export function parseOffers(list: unknown): Offer[] {
 		const name = tidy(offer.offerHeading);
 		const price = isObject(offer.priceTerm) ? priceText(offer.priceTerm) : '';
 		const validTo = day(offer.validityEnd);
-		if (!name || !price || !validTo) return [];
+		// One with a rule, such as other goods for 500 kr first, would look cheaper than it is.
+		if (!name || !price || !validTo || tidy(offer.offerRulesText)) return [];
 		return [
 			{
 				name,
@@ -131,10 +132,14 @@ const WEIGHED = ['kg', 'hg', 'l', 'liter'];
  * written some other way, so that no wrong price is shown.
  */
 function priceText(term: Record<string, unknown>): string {
-	if (typeof term.percentageOff === 'number') return `${kronor(term.percentageOff)} % rabatt`;
-	if (typeof term.offerPrice !== 'number') return '';
-	const price = `${kronor(term.offerPrice)} kr`;
+	const { termStyle, percentageOff, offerPrice } = term;
 	const quantity = typeof term.quantityOfMeasure === 'number' ? term.quantityOfMeasure : 1;
+	if (termStyle === 'percentageOff' && typeof percentageOff === 'number' && quantity === 1)
+		return `${kronor(percentageOff)} % rabatt`;
+	// "regularPrice" is an offer that Coop does not call a lower price.
+	const priced = termStyle === 'discountPrice' || termStyle === 'regularPrice';
+	if (!priced || typeof offerPrice !== 'number') return '';
+	const price = `${kronor(offerPrice)} kr`;
 	if (quantity > 1) return `${quantity} för ${price}`;
 	const unit = tidy(term.unitOfMeasure);
 	return WEIGHED.includes(unit) ? `${price}/${unit}` : price;
