@@ -3,7 +3,7 @@ import { env } from 'cloudflare:workers';
 import { askFor } from '#lib/server/claude/claude.ts';
 import {
 	addShoppingItem,
-	deleteShoppingItem,
+	deleteShoppingItems,
 	getShoppingBasis,
 	getShoppingList,
 	keepShoppingItemAmount,
@@ -49,12 +49,14 @@ export const load: PageServerLoad = async ({ url }) => {
 
 const askShopping = askFor('shopping');
 
-function idOf(form: FormData): number {
-	const id = Number(form.get('id') || NaN);
+function toId(value: FormDataEntryValue | null): number {
+	const id = Number(value || NaN);
 	if (!Number.isInteger(id)) error(400, 'Okänd vara');
 	return id;
 }
+const idOf = (form: FormData) => toId(form.get('id'));
 
+// The review before the list is sent (#256) posts here too.
 export const actions: Actions = {
 	make: async ({ request }) => {
 		try {
@@ -118,11 +120,12 @@ export const actions: Actions = {
 		await takeSuggestedAmount(env.DB, weekStart, idOf(form));
 		return { items: await getShoppingList(env.DB, weekStart) };
 	},
-	// Removed for good: the page has asked first (android-ui #140).
+	// Removed for good: Handla has asked first (android-ui #140), and the review lets it be undone.
 	remove: async ({ request }) => {
 		const form = await request.formData();
 		const weekStart = weekOf(form);
-		await deleteShoppingItem(env.DB, idOf(form));
+		const ids = form.getAll('id').map(toId);
+		await deleteShoppingItems(env.DB, ids);
 		return { items: await getShoppingList(env.DB, weekStart) };
 	}
 };

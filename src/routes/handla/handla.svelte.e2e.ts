@@ -381,3 +381,314 @@ test('an amount changed by hand asks when a new dish needs the item too', async 
 	await expect(amount).toHaveText('2 st');
 	await expect(page.getByText(/Claude räknar/)).toHaveCount(0);
 });
+
+/** Goes to the review of the list from Handla, with the phone's share sheet stood in for. */
+async function review(page: Page, share: 'shares' | 'is closed' | 'is missing' = 'shares') {
+	await page.addInitScript((share) => {
+		const sent: string[] = [];
+		Object.assign(window, { sent });
+		Object.defineProperty(navigator, 'share', {
+			value:
+				share === 'is missing'
+					? undefined
+					: async ({ text }: ShareData) => {
+							if (share === 'is closed') throw new DOMException('Closed', 'AbortError');
+							sent.push(text!);
+						}
+		});
+		Object.defineProperty(navigator, 'clipboard', {
+			value: { writeText: async (text: string) => void sent.push(text) }
+		});
+	}, share);
+	await open(page, '/handla');
+	await page.getByRole('button', { name: 'Skicka listan' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Gå igenom listan');
+}
+const sentTexts = (page: Page) =>
+	page.evaluate(() => (window as unknown as { sent: string[] }).sent);
+const send = (page: Page) => page.getByRole('button', { name: 'Klar, skicka listan' }).click();
+const inReview = (page: Page, text: string) =>
+	page.getByRole('listitem').filter({ has: page.getByText(text, { exact: true }) });
+
+test('the list is gone through, and what is changed is on Handla too', async ({ page }) => {
+	await review(page);
+	const loads = countLoads(page);
+
+	// Two added in a row, without leaving the field.
+	const field = page.getByRole('textbox', { name: 'Lägg till en vara' });
+	await field.fill('Blåbär');
+	await page.keyboard.press('Enter');
+	await field.fill('Havregryn');
+	await page.keyboard.press('Enter');
+	await expect(field).toBeFocused();
+	await expect(inReview(page, 'Havregryn')).toBeVisible();
+
+	// An amount is written in the sheet, then stepped by quick taps, of which the last counts.
+	const amount = page.getByRole('button', { name: 'Ändra mängd: Blåbär' });
+	await expect(amount).toHaveText('+ mängd');
+	await amount.click();
+	await page.getByRole('textbox', { name: 'Mängd' }).fill('1 st');
+	await page.keyboard.press('Enter');
+	await expect(amount).toHaveText('1 st');
+	await expect(page.getByRole('button', { name: 'Mindre: Blåbär' })).toBeDisabled();
+	const more = page.getByRole('button', { name: 'Mer: Blåbär' });
+	for (let i = 0; i < 5; i++) await more.click();
+	await expect(amount).toHaveText('6 st');
+	await page.getByRole('button', { name: 'Mindre: Blåbär' }).click();
+	await expect(amount).toHaveText('5 st');
+	await saved(page);
+	await expect(amount).toHaveText('5 st');
+
+	// Removed and put back; removed again it is gone once the review is left.
+	const remove = page.getByRole('button', { name: 'Ta bort Havregryn' });
+	await remove.click();
+	await page.getByRole('button', { name: 'Ångra: Havregryn' }).click();
+	await expect(remove).toBeVisible();
+	await remove.click();
+	expect(loads()).toBe(0);
+	await page.getByRole('link', { name: 'Tillbaka' }).click();
+	await expect(page).toHaveURL(/\/handla$/);
+	await expect(page.getByRole('checkbox', { name: 'Blåbär' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Ändra mängd: Blåbär' })).toHaveText('5 st');
+	await expect(page.getByRole('checkbox', { name: 'Havregryn' })).toHaveCount(0);
+	await reload(page);
+	await expect(page.getByRole('button', { name: 'Ändra mängd: Blåbär' })).toHaveText('5 st');
+	await expect(page.getByRole('checkbox', { name: 'Havregryn' })).toHaveCount(0);
+});
+
+test('the phone’s own back deletes what is struck, and closing the app does not', async ({
+	page
+}) => {
+	await review(page);
+	const field = page.getByRole('textbox', { name: 'Lägg till en vara' });
+	await field.fill('Honung');
+	await page.keyboard.press('Enter');
+	const remove = page.getByRole('button', { name: 'Ta bort Honung' });
+	await remove.click();
+	// Loaded again, as when the app is closed and opened, it is still there.
+	await reload(page);
+	await remove.click();
+	await page.goBack();
+	await expect(page).toHaveURL(/\/handla$/);
+	await expect(page.getByRole('checkbox', { name: 'Blåbär' })).toBeVisible();
+	await expect(page.getByRole('checkbox', { name: 'Honung' })).toHaveCount(0);
+});
+
+test('the list is sent as text, without what is in the basket or removed', async ({ page }) => {
+	await open(page, '/handla');
+	await fromFabMenu(page, 'Lägg till en vara');
+	const field = page.getByRole('textbox', { name: 'Lägg till en vara' });
+	for (const text of ['Russin', 'Tandkräm']) {
+		await field.fill(text);
+		await page.keyboard.press('Enter');
+	}
+	await page.getByRole('button', { name: 'Stäng' }).click();
+	await saved(page);
+
+	// Ticked off just before, with a slow answer, it is still not sent.
+	await page.route(/handla\?\/check$/, async (route) => {
+		await new Promise((done) => setTimeout(done, 500));
+		await route.continue();
+	});
+	await review(page);
+	await page.getByRole('link', { name: 'Tillbaka' }).click();
+	await page.getByRole('checkbox', { name: 'Russin' }).click();
+	await page.getByRole('button', { name: 'Skicka listan' }).click();
+	await expect(inReview(page, 'Tandkräm')).toBeVisible();
+	await expect(inReview(page, 'Russin')).toHaveCount(0);
+
+	await page.getByRole('button', { name: 'Ta bort Tandkräm' }).click();
+	await send(page);
+	await expect.poll(() => sentTexts(page)).toHaveLength(1);
+	const rows = (await sentTexts(page))[0].split('\n');
+	expect(rows).toContain('Blåbär\t5 st');
+	expect(rows.join()).not.toMatch(/Russin|Tandkräm/);
+	expect(rows).toHaveLength(await page.getByRole('listitem').count());
+	await expect(inReview(page, 'Tandkräm')).toHaveCount(0);
+	await saved(page);
+	await reload(page);
+	await expect(inReview(page, 'Tandkräm')).toHaveCount(0);
+});
+
+test('without a share sheet the list is copied, and a closed one is no error', async ({
+	page,
+	context
+}) => {
+	await review(page, 'is missing');
+	await send(page);
+	await expect(page.getByText('Listan är kopierad')).toBeVisible();
+	expect((await sentTexts(page))[0]).toContain('Blåbär\t5 st');
+
+	const other = await context.newPage();
+	await review(other, 'is closed');
+	await other.getByRole('button', { name: 'Ta bort Blåbär' }).click();
+	await send(other);
+	await expect(other.getByRole('button', { name: 'Klar, skicka listan' })).toBeEnabled();
+	await expect(other.getByText('Listan är kopierad')).toHaveCount(0);
+	await expect(other.getByRole('alert')).toHaveCount(0);
+	// Not sent, so what is struck can still be put back.
+	await other.getByRole('button', { name: 'Ångra: Blåbär' }).click();
+	await saved(other);
+	await expect(other.getByRole('button', { name: 'Ta bort Blåbär' })).toBeVisible();
+});
+
+test('two phones change different items without undoing each other', async ({ page, context }) => {
+	await review(page);
+	const other = await context.newPage();
+	await review(other);
+	await other.getByRole('button', { name: 'Mer: Blåbär' }).click();
+	await saved(other);
+	await page.getByRole('textbox', { name: 'Lägg till en vara' }).fill('Senap');
+	await page.keyboard.press('Enter');
+	await expect(page.getByRole('button', { name: 'Ändra mängd: Blåbär' })).toHaveText('6 st');
+});
+
+test('a slow answer does not undo a later change to another item', async ({ page }) => {
+	await review(page);
+	const blueberries = page.getByRole('button', { name: 'Ändra mängd: Blåbär' });
+	const before = parseInt(await blueberries.innerText());
+	let slow = true;
+	await page.route(/handla\?\/edit$/, async (route) => {
+		if (slow) {
+			slow = false;
+			await new Promise((done) => setTimeout(done, 700));
+		}
+		await route.continue();
+	});
+	await page.getByRole('button', { name: 'Mer: Blåbär' }).click();
+	await page.getByRole('textbox', { name: 'Lägg till en vara' }).fill('Kanel');
+	await page.keyboard.press('Enter');
+	await saved(page);
+	expect(slow).toBe(false);
+	await expect(blueberries).toHaveText(`${before + 1} st`);
+	await expect(inReview(page, 'Kanel')).toBeVisible();
+});
+
+test('changes that wait for a slow one are sent when the app is put away', async ({ page }) => {
+	await open(page, '/handla');
+	const sent: string[] = [];
+	let answer = () => {};
+	const slow = new Promise<void>((done) => (answer = done));
+	await page.route(/handla\?\/check$/, async (route) => {
+		sent.push(route.request().url());
+		await slow;
+		await route.continue();
+	});
+	const boxes = ['Blåbär', 'Kanel'].map((name) => page.getByRole('checkbox', { name }));
+	for (const box of boxes) await box.click();
+	await expect.poll(() => sent).toHaveLength(1);
+	await page.evaluate(() => {
+		Object.defineProperty(document, 'visibilityState', { value: 'hidden' });
+		document.dispatchEvent(new Event('visibilitychange'));
+	});
+	await expect.poll(() => sent).toHaveLength(2);
+	answer();
+	await saved(page);
+	await page.getByRole('button', { name: /I korgen/ }).click();
+	for (const box of boxes) {
+		await expect(box).toBeChecked();
+		await box.click();
+		await expect(box).not.toBeChecked();
+	}
+	await saved(page);
+});
+
+test('what could not be saved is said before the view is left', async ({ page }) => {
+	await review(page);
+	const back = page.getByRole('link', { name: 'Tillbaka' });
+	await page.route(/handla\?\//, (route) => route.abort());
+	await page.getByRole('button', { name: 'Ta bort Kanel' }).click();
+	await back.click();
+	await expect(page.getByRole('alert')).toContainText('Det gick inte att spara');
+	await expect(page.getByRole('button', { name: 'Ta bort Kanel' })).toBeVisible();
+	// It is not held for good.
+	await back.click();
+	await expect(page).toHaveURL(/\/handla$/);
+
+	// An item that could not be ticked off is not taken for bought.
+	await page.route(/handla\?\/check$/, async (route) => {
+		await new Promise((done) => setTimeout(done, 500));
+		await route.abort();
+	});
+	await page.getByRole('checkbox', { name: 'Kanel' }).click();
+	await page.getByRole('button', { name: 'Skicka listan' }).click();
+	await expect(page.getByRole('alert')).toContainText('Det gick inte att spara');
+	await expect(page.getByRole('checkbox', { name: 'Kanel' })).not.toBeChecked();
+	await expect(page).toHaveURL(/\/handla$/);
+});
+
+test('the review is left as usual while Claude makes another week’s list', async ({ page }) => {
+	await open(page, '/handla');
+	let release = () => {};
+	const held = new Promise<void>((done) => (release = done));
+	await page.route(/handla\?\/make$/, async (route) => {
+		await held;
+		await route.continue();
+	});
+	const otherWeek = page.locator('.week-nav a.kh-icon-btn');
+	const status = page.getByRole('status').filter({ hasText: 'Claude gör listan' });
+	await otherWeek.click();
+	await expect(page).toHaveURL(/vecka=/);
+	await page.getByRole('button', { name: /listan från veckan/ }).click();
+	await expect(status).toBeVisible();
+	await otherWeek.click();
+	await expect(status).toBeHidden();
+	await page.getByRole('button', { name: 'Skicka listan' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Gå igenom listan');
+	await page.getByRole('link', { name: 'Tillbaka' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Handla');
+	release();
+	await saved(page);
+});
+
+test('one who goes elsewhere while the list is saved is not pulled to the review', async ({
+	page
+}) => {
+	await open(page, '/handla');
+	await page.route(/handla\?\/check$/, async (route) => {
+		await new Promise((done) => setTimeout(done, 800));
+		await route.continue();
+	});
+	const kanel = page.getByRole('checkbox', { name: 'Kanel' });
+	await kanel.click();
+	await page.getByRole('button', { name: 'Skicka listan' }).click();
+	await page.getByRole('link', { name: 'Rätter' }).click();
+	await expect(page).toHaveURL(/\/ratter$/);
+	await saved(page);
+	await page.waitForTimeout(300);
+	await expect(page).toHaveURL(/\/ratter$/);
+	await open(page, '/handla');
+	await page.getByRole('button', { name: /I korgen/ }).click();
+	await kanel.click();
+	await saved(page);
+});
+
+test('without the amount in Inställningar only the items are sent', async ({ page }) => {
+	await open(page, '/installningar');
+	const amount = page.getByRole('switch', { name: 'Mängd' });
+	await amount.click();
+	await expect(amount).not.toBeChecked();
+	await review(page);
+	await send(page);
+	await expect.poll(() => sentTexts(page)).toHaveLength(1);
+	const [text] = await sentTexts(page);
+	expect(text.split('\n')).toContain('Blåbär');
+	expect(text).not.toContain('\t');
+	await open(page, '/installningar');
+	await amount.click();
+	await expect(amount).toBeChecked();
+	await saved(page);
+});
+
+test('nothing left to buy has no button to send it', async ({ page }) => {
+	await open(page, '/handla');
+	const unticked = page.locator('.kh-check:not(:checked)');
+	const button = page.getByRole('button', { name: 'Skicka listan' });
+	await expect(button).toBeVisible();
+	for (let left = await unticked.count(); left > 0; left--) {
+		await unticked.first().click();
+		await expect(unticked).toHaveCount(left - 1);
+	}
+	await expect(button).toHaveCount(0);
+	await saved(page);
+});

@@ -1,8 +1,6 @@
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
+	import { beforeNavigate, goto, invalidateAll, preloadCode } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import type { Fields } from '#lib/actions.ts';
-	import { Answers } from '#lib/answers.svelte.ts';
 	import AddItemSheet from '#lib/AddItemSheet.svelte';
 	import { onFabRequest } from '#lib/fabMenu.ts';
 	import FoldCard from '#lib/FoldCard.svelte';
@@ -12,33 +10,24 @@
 	import Snackbar from '#lib/Snackbar.svelte';
 	import WeekHeader from '#lib/WeekHeader.svelte';
 	import type { ShoppingItem } from '#lib/server/db/shopping.ts';
-	import { cleanText, plural } from '#lib/names.ts';
+	import { plural } from '#lib/names.ts';
 	import {
 		BASKET_LOOK,
+		BY_HAND,
+		dishesOf,
 		HAND_LOOK,
+		inStoreOrder,
 		lookOf,
 		questionOf,
-		sectionRank,
 		type Look
 	} from '#lib/shopping.ts';
+	import { ShoppingList } from '#lib/shoppingList.svelte.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	// The list as the latest change answered with it, per week.
-	const answers = new Answers<ShoppingItem[]>((answer, fields) =>
-		answer.items ? [String(fields.weekStart), answer.items as ShoppingItem[]] : null
-	);
-	$effect.pre(() => {
-		void data;
-		answers.clear();
-	});
-	let items = $derived(answers.of(data.weekStart) ?? data.items);
+	const list = new ShoppingList(() => data);
 
-	// A tap shows at once, before the server has answered.
-	let pendingChecked = $state<Record<number, boolean>>({});
-	// Items written in but not yet saved, per week.
-	let adding = $state<Record<string, string[]>>({});
 	let addOpen = $state(false);
 	onFabRequest('add-item', () => (addOpen = true));
 	// Per week, so that the other week shows its own list meanwhile.
@@ -49,24 +38,6 @@
 	// An item is deleted for good, so the dialog asks first (android-ui #140).
 	let deleting = $state<ShoppingItem | null>(null);
 	let question: HTMLDialogElement | undefined = $state();
-	// The item being changed, the field the sheet opens at, and changes saved but not yet answered.
-	let editing = $state<{ item: ShoppingItem; focus: 'text' | 'amount' } | null>(null);
-	type Edit = Partial<
-		Pick<
-			ShoppingItem,
-			| 'text'
-			| 'textBefore'
-			| 'amount'
-			| 'amountEdited'
-			| 'amountBefore'
-			| 'amountChange'
-			| 'amountSuggested'
-		>
-	>;
-	let pendingEdits = $state<Record<number, Edit & { change: number }>>({});
-	let editCount = 0;
-	// Items swiped away, hidden until the server has answered.
-	let removing = $state<Record<number, boolean>>({});
 	// Why Claude made no list, per week; then the list is the recipes' lines.
 	let listErrors = $state<Record<string, 'failed' | 'limit'>>({});
 	// Per week, the week as it was when the household chose not to update the list; a later
@@ -74,33 +45,17 @@
 	let notNow = $state<Record<string, string>>({});
 	let listError = $derived(listErrors[data.weekStart]);
 
-	const isChecked = (item: ShoppingItem) => pendingChecked[item.id] ?? item.checked;
-	let shown = $derived(
-		items
-			.filter((item) => !removing[item.id])
-			.map((item) => {
-				const pending = pendingEdits[item.id];
-				return pending ? { ...item, ...pending } : item;
-			})
-	);
-	let toBuy = $derived(shown.filter((item) => !isChecked(item)));
-	let basket = $derived(shown.filter(isChecked));
-	let added = $derived(adding[data.weekStart] ?? []);
+	let toBuy = $derived(list.items.filter((item) => !item.checked));
+	let basket = $derived(list.items.filter((item) => item.checked));
 
 	// Written by hand first, under the field they are written in, then the store's sections in
 	// their order; a list of the recipes' lines has a heading per dish.
-	const BY_HAND = 'Skrivet själv';
-	const rank = (item: ShoppingItem) => (item.origin === 'hand' ? -1 : sectionRank(item.section));
 	let groups = $derived(
-		Map.groupBy(
-			toBuy.toSorted((a, b) => rank(a) - rank(b)),
-			(item) => (item.origin === 'hand' ? BY_HAND : (item.section ?? ''))
+		Map.groupBy(inStoreOrder(toBuy), (item) =>
+			item.origin === 'hand' ? BY_HAND : (item.section ?? '')
 		)
 	);
 	const looks: Record<string, Look> = { [BY_HAND]: HAND_LOOK };
-	const dishesOf = (item: ShoppingItem) =>
-		item.dishes.map((dish) => dish.name).join(', ') +
-		(item.dishes.some((dish) => dish.guessed) ? ' · gissat' : '');
 
 	// What the popup says about a text or an amount changed by hand.
 	function noteOf(item: ShoppingItem): string {
@@ -148,16 +103,13 @@
 	});
 
 	let onlyName = $derived(data.dishes.filter((dish) => !dish.hasIngredients));
-	let isEmpty = $derived(items.length === 0 && added.length === 0);
-
-	const post = (action: string, fields: Fields) =>
-		answers.post(action, { weekStart: data.weekStart, ...fields });
+	let isEmpty = $derived(list.items.length === 0 && list.adding.length === 0);
 
 	async function make() {
 		const weekStart = data.weekStart;
 		makingWeeks[weekStart] = true;
 		delete listErrors[weekStart];
-		const result = await post('make', {});
+		const result = await list.make();
 		if (result?.type === 'failure') {
 			listErrors[weekStart] = result.data?.shoppingError as 'failed' | 'limit';
 		}
@@ -166,102 +118,10 @@
 		delete makingWeeks[weekStart];
 	}
 
-	async function add(text: string) {
-		const weekStart = data.weekStart;
-		adding[weekStart] = [...(adding[weekStart] ?? []), text];
-		await post('add', { text });
-		adding[weekStart] = adding[weekStart].toSpliced(adding[weekStart].indexOf(text), 1);
-	}
-
-	async function check(item: ShoppingItem, checked: boolean) {
-		pendingChecked[item.id] = checked;
+	function check(item: ShoppingItem, checked: boolean) {
 		if (checked) basketed = item;
 		else if (basketed?.id === item.id) basketed = null;
-		await post('check', { id: item.id, checked: String(checked) });
-		// A newer tap on the same item stays until its own answer comes.
-		if (pendingChecked[item.id] === checked) delete pendingChecked[item.id];
-	}
-
-	// Shown at once as it will be saved, until the server answers with the list. A newer change to
-	// the same item stays until its own answer comes.
-	async function change(item: ShoppingItem, edit: Edit, send: () => Promise<unknown>) {
-		const count = ++editCount;
-		pendingEdits[item.id] = { ...pendingEdits[item.id], ...edit, change: count };
-		await send();
-		if (pendingEdits[item.id]?.change === count) delete pendingEdits[item.id];
-	}
-
-	// Takes the item out of the sheet, which closes it.
-	function edited() {
-		const item = editing?.item;
-		editing = null;
-		return item;
-	}
-
-	function save(text: string, amount: string) {
-		const item = edited();
-		if (!item) return;
-		const newText = cleanText(text);
-		const newAmount = cleanText(amount);
-		const textChanged = !!newText && newText !== item.text;
-		const amountChanged = newAmount !== (item.amount ?? '');
-		if (!textChanged && !amountChanged) return;
-		const edit: Edit = {};
-		if (textChanged) {
-			const before = item.textBefore ?? item.text;
-			edit.text = newText;
-			edit.textBefore = item.origin !== 'hand' && newText !== before ? before : null;
-		}
-		if (amountChanged) {
-			const before = item.amountEdited ? item.amountBefore : item.amount;
-			const changed = item.origin !== 'hand' && newAmount !== (before ?? '');
-			Object.assign(edit, {
-				amount: newAmount || null,
-				amountEdited: changed,
-				amountBefore: changed ? before : null,
-				...ASKS_NO_MORE
-			});
-		}
-		change(item, edit, () =>
-			post('edit', {
-				id: item.id,
-				...(textChanged && { text: newText }),
-				...(amountChanged && { amount: newAmount })
-			})
-		);
-	}
-
-	function resetText() {
-		const item = edited();
-		if (!item?.textBefore) return;
-		change(item, { text: item.textBefore, textBefore: null }, () =>
-			post('resetText', { id: item.id })
-		);
-	}
-
-	function resetAmount() {
-		const item = edited();
-		if (!item) return;
-		change(
-			item,
-			{ amount: item.amountBefore, amountEdited: false, amountBefore: null, ...ASKS_NO_MORE },
-			() => post('resetAmount', { id: item.id })
-		);
-	}
-
-	// The dishes changed since the item was changed by hand (#197): keep its amount, or take Claude's.
-	const ASKS_NO_MORE = { amountChange: null, amountSuggested: null };
-	function keepAmount() {
-		const item = edited();
-		if (!item) return;
-		change(item, ASKS_NO_MORE, () => post('keepAmount', { id: item.id }));
-	}
-
-	function takeSuggested() {
-		const item = edited();
-		if (!item?.amountSuggested) return;
-		const amount = { amount: item.amountSuggested, amountEdited: false, amountBefore: null };
-		change(item, { ...amount, ...ASKS_NO_MORE }, () => post('takeSuggested', { id: item.id }));
+		list.check(item, checked);
 	}
 
 	// How many items ask, and how many did when the notice was closed, per week on this phone; it
@@ -298,12 +158,25 @@
 		if (deleting && question?.returnValue === 'delete') remove(deleting);
 	}
 
-	async function remove(item: ShoppingItem) {
-		removing[item.id] = true;
+	function remove(item: ShoppingItem) {
 		basketed = null;
-		await post('remove', { id: item.id });
-		delete removing[item.id];
+		list.remove([item.id]);
 	}
+
+	// The review reads the list, so what was just ticked off is saved first.
+	let waiting = $state(false);
+	async function review() {
+		waiting = true;
+		preloadCode('/handla/genomgang');
+		const { weekStart } = data;
+		const saved = await list.settled();
+		if (saved && waiting) goto(resolve(`/handla/genomgang?vecka=${weekStart}`));
+		waiting = false;
+	}
+	// Gone elsewhere meanwhile, one is not pulled back to the review.
+	beforeNavigate(() => {
+		waiting = false;
+	});
 
 	function undoCheck(actionTaken: boolean) {
 		if (!basketed) return;
@@ -325,11 +198,11 @@
 		amountEdited={item.amountEdited}
 		question={questionOf(item)}
 		note={noteOf(item)}
-		dishes={item.dishes.length ? dishesOf(item) : ''}
-		checked={isChecked(item)}
+		dishes={dishesOf(item)}
+		checked={item.checked}
 		oncheck={(checked) => check(item, checked)}
-		onamount={() => (editing = { item, focus: 'amount' })}
-		onedit={() => (editing = { item, focus: 'text' })}
+		onamount={() => (list.editing = { item, focus: 'amount' })}
+		onedit={() => (list.editing = { item, focus: 'text' })}
 		onremove={() => askRemove(item)}
 	/>
 {/snippet}
@@ -341,6 +214,17 @@
 	nextWeek={data.nextWeek}
 >
 	{#snippet actions()}
+		{#if toBuy.length && !making}
+			<button
+				type="button"
+				class="kh-icon-btn"
+				aria-label="Skicka listan"
+				disabled={waiting}
+				onclick={review}
+			>
+				<Icon name="share" />
+			</button>
+		{/if}
 		{#if !isEmpty}
 			<button
 				type="button"
@@ -372,7 +256,7 @@
 		</div>
 	{/if}
 
-	{#if answers.failed}
+	{#if list.failed}
 		<p class="error" role="alert">Det gick inte att spara. Kontrollera nätet och försök igen.</p>
 	{/if}
 
@@ -455,10 +339,10 @@
 				{/if}
 			</section>
 		{:else}
-			{#if added.length && !groups.has(BY_HAND)}
+			{#if list.adding.length && !groups.has(BY_HAND)}
 				<FoldCard title={BY_HAND} look={HAND_LOOK}>
 					<ul aria-label="Sparas">
-						{#each added as text, i (i)}<li class="pending">{text}</li>{/each}
+						{#each list.adding as text, i (i)}<li class="pending">{text}</li>{/each}
 					</ul>
 				</FoldCard>
 			{/if}
@@ -471,7 +355,7 @@
 				>
 					<ul>
 						{#if title === BY_HAND}
-							{#each added as text, i (i)}<li class="pending">{text}</li>{/each}
+							{#each list.adding as text, i (i)}<li class="pending">{text}</li>{/each}
 						{/if}
 						{#each items as item (item.id)}
 							{@render row(item)}
@@ -510,18 +394,8 @@
 	{/if}
 </main>
 
-<AddItemSheet bind:open={addOpen} onadd={add} />
-<ItemSheet
-	item={editing?.item ?? null}
-	focus={editing?.focus}
-	dishes={editing?.item.dishes.length ? dishesOf(editing.item) : ''}
-	onsave={save}
-	onreset={resetAmount}
-	onresettext={resetText}
-	onkeep={keepAmount}
-	ontake={takeSuggested}
-	onclose={() => (editing = null)}
-/>
+<AddItemSheet bind:open={addOpen} onadd={(text) => list.add(text)} />
+<ItemSheet {list} />
 
 {#key basketed}
 	{#if basketed}

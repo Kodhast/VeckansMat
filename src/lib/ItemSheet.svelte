@@ -1,38 +1,15 @@
 <script lang="ts">
 	import Sheet from './Sheet.svelte';
 	import type { ShoppingItem } from './server/db/shopping.ts';
-	import { stepAmount } from './shopping.ts';
+	import { dishesOf, stepAmount } from './shopping.ts';
+	import type { ShoppingList } from './shoppingList.svelte.ts';
 
 	// An item changed by hand: its text (#208) and how much to buy (#163), with − and + for the
 	// amount's first number, what Claude wrote and worked out, and the way back to it. Both are free
 	// text, as Claude writes them.
-	let {
-		item,
-		focus = 'amount',
-		dishes,
-		onsave,
-		onreset,
-		onresettext,
-		onkeep,
-		ontake,
-		onclose
-	}: {
-		/** The item that is changed, or null when the sheet is closed. */
-		item: ShoppingItem | null;
-		/** The field the sheet opens at: the text from Ändra, the amount from the amount. */
-		focus?: 'text' | 'amount';
-		/** The dishes it is for, as one line, or empty. */
-		dishes: string;
-		onsave: (text: string, amount: string) => void;
-		onreset: () => void;
-		onresettext: () => void;
-		/** Keeps the amount changed by hand, when the dishes changed since (#197). */
-		onkeep: () => void;
-		/** Takes what Claude counts now instead. */
-		ontake: () => void;
-		onclose: () => void;
-	} = $props();
+	let { list }: { list: ShoppingList } = $props();
 
+	let item = $derived(list.editing?.item ?? null);
 	let text = $state('');
 	let draft = $state('');
 	let textField: HTMLInputElement | undefined = $state();
@@ -46,7 +23,7 @@
 		draft = item.amount ?? '';
 	});
 	$effect(() => {
-		if (item) (focus === 'text' ? textField : amountField)?.focus();
+		if (item) (list.editing?.focus === 'text' ? textField : amountField)?.focus();
 	});
 
 	let claudes = $derived(shown?.amountEdited ? shown.amountBefore : shown?.amount);
@@ -65,12 +42,12 @@
 
 	function submit(event: SubmitEvent) {
 		event.preventDefault();
-		onsave(text, draft);
+		list.save(text, draft);
 	}
 </script>
 
-<Sheet open={!!item} title="Ändra varan" {onclose}>
-	{#if dishes}<p class="kh-sheet__subtitle">Till {dishes}</p>{/if}
+<Sheet open={!!item} title="Ändra varan" onclose={() => (list.editing = null)}>
+	{#if shown?.dishes.length}<p class="kh-sheet__subtitle">Till {dishesOf(shown)}</p>{/if}
 	{#if shown?.amountChange}
 		<div class="change">
 			<strong>{CHANGES[shown.amountChange]}</strong>
@@ -135,11 +112,15 @@
 	{/if}
 	<div class="kh-sheet__footer">
 		{#if asks}
-			<button type="button" class="kh-btn kh-btn--text" onclick={onkeep}>
+			<button type="button" class="kh-btn kh-btn--text" onclick={() => list.keepAmount()}>
 				Behåll {shown?.amount ?? 'ingen mängd'}
 			</button>
 			{#if shown?.amountSuggested}
-				<button type="button" class="kh-btn kh-btn--primary save" onclick={ontake}>
+				<button
+					type="button"
+					class="kh-btn kh-btn--primary save"
+					onclick={() => list.takeSuggested()}
+				>
 					Ta Claudes {shown.amountSuggested}
 				</button>
 			{/if}
@@ -151,12 +132,12 @@
 
 {#snippet footer()}
 	{#if shown?.textBefore}
-		<button type="button" class="kh-btn kh-btn--text" onclick={onresettext}>
+		<button type="button" class="kh-btn kh-btn--text" onclick={() => list.resetText()}>
 			{fromClaude ? 'Som Claude skrev' : 'Texten som förut'}
 		</button>
 	{/if}
 	{#if shown?.amountEdited}
-		<button type="button" class="kh-btn kh-btn--text" onclick={onreset}>
+		<button type="button" class="kh-btn kh-btn--text" onclick={() => list.resetAmount()}>
 			{fromClaude ? 'Som Claude räknade' : 'Mängden som förut'}
 		</button>
 	{/if}

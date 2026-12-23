@@ -1,4 +1,6 @@
 import type { IconName } from './Icon.svelte';
+import { cleanText } from './names';
+import type { ShoppingItem } from './server/db/shopping';
 
 /** The parts of the store, in the order the shopping list shows them. */
 export const SECTIONS = [
@@ -78,6 +80,39 @@ export const lookOf = (heading: string): Look =>
 export function sectionRank(section: string | null): number {
 	const rank = (SECTIONS as readonly (string | null)[]).indexOf(section);
 	return rank < 0 ? SECTIONS.length : rank;
+}
+
+/** The heading of what is written by hand, which stands first. */
+export const BY_HAND = 'Skrivet själv';
+export const HOME: Section = 'Finns kanske hemma';
+
+/** Written by hand first, then the store's sections in their order, as the list is shown and sent. */
+export function inStoreOrder(items: ShoppingItem[]): ShoppingItem[] {
+	const rank = (item: ShoppingItem) => (item.origin === 'hand' ? -1 : sectionRank(item.section));
+	return items.toSorted((a, b) => rank(a) - rank(b));
+}
+
+/** The dishes an item is for, as one line, or empty. */
+export const dishesOf = ({ dishes }: ShoppingItem) =>
+	dishes.map((dish) => dish.name).join(', ') +
+	(dishes.some((dish) => dish.guessed) ? ' · gissat' : '');
+
+/**
+ * The list as plain text to send: a row per item, its text and the columns asked for with a tab
+ * between. An item without a value keeps its tab when another column follows.
+ */
+export function shoppingText<Column extends string>(
+	items: ({ text: string } & Partial<Record<Column, string | null>>)[],
+	columns: Column[]
+): string {
+	return items
+		.map((item) =>
+			[item.text, ...columns.map((column) => item[column] ?? '')]
+				.map(cleanText)
+				.join('\t')
+				.trimEnd()
+		)
+		.join('\n');
 }
 
 /** How much − and + change an amount: 100 for grams, a half for kilos and litres, else one. */

@@ -8,6 +8,7 @@ import { findRecipeByName } from './recipes';
 import {
 	addShoppingItem,
 	deleteShoppingItem,
+	deleteShoppingItems,
 	getShoppingBasis,
 	getShoppingList,
 	keepShoppingItemAmount,
@@ -226,6 +227,17 @@ describe('the week shopping list', () => {
 
 		await deleteShoppingItem(db, coffee.id);
 		expect(await getShoppingList(db, WEEK)).toEqual([]);
+	});
+
+	it('removes several items at once, and leaves the rest', async () => {
+		for (const text of ['Kaffe', 'Te', 'Mjölk']) await addShoppingItem(db, WEEK, text);
+		const list = await getShoppingList(db, WEEK);
+		const idsOf = (...texts: string[]) =>
+			list.filter((i) => texts.includes(i.text)).map((i) => i.id);
+		await deleteShoppingItems(db, []);
+		expect(await getShoppingList(db, WEEK)).toHaveLength(3);
+		await deleteShoppingItems(db, idsOf('Kaffe', 'Mjölk'));
+		expect((await getShoppingList(db, WEEK)).map((i) => i.text)).toEqual(['Te']);
 	});
 
 	it('removes any item, and puts it back as it was with its dishes', async () => {

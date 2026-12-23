@@ -155,3 +155,17 @@ test('chains and a store are chosen for the offers, and fetched at once', async 
 	await expect(lidl.getByRole('switch', { name: 'Lidl' })).not.toBeChecked();
 	await expect(page.getByRole('switch', { name: 'Räkna med medlemspriser' })).not.toBeChecked();
 });
+
+test('the amount can be left out of the list sent as text', async ({ page }) => {
+	await open(page, '/installningar');
+	const amount = page.getByRole('switch', { name: 'Mängd' });
+	const example = page.getByRole('region', { name: 'Så blir en rad' });
+	await expect(amount).toBeChecked();
+	await expect(example).toContainText('Mjölk\t3 st', { useInnerText: true });
+	await amount.click();
+	await expect(example).not.toContainText('3 st');
+	await reload(page);
+	await expect(amount).not.toBeChecked();
+	await amount.click();
+	await saved(page);
+});

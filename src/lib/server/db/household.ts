@@ -1,4 +1,10 @@
-import { DEFAULT_SETTINGS, favouriteWeeks, isValidSetting, type Settings } from '../../household';
+import {
+	DEFAULT_SETTINGS,
+	favouriteWeeks,
+	isValidSetting,
+	readSwitch,
+	type Settings
+} from '../../household';
 
 interface Person {
 	id: number;
@@ -53,7 +59,8 @@ const KEYS: Record<keyof Settings, string> = {
 	lunchboxExtraPortions: 'lunchbox_extra_portions',
 	repeatWeeks: 'repeat_weeks',
 	favouriteRepeatWeeks: 'favourite_repeat_weeks',
-	memberPrices: 'offer_member_prices'
+	memberPrices: 'offer_member_prices',
+	textListAmount: 'text_list_amount'
 };
 
 /** The household's settings, with the defaults for those never saved. */
@@ -68,7 +75,7 @@ export async function getSettings(db: D1Database): Promise<Settings> {
 		if (value === undefined) continue;
 		const kind = typeof DEFAULT_SETTINGS[name];
 		const parsed =
-			kind === 'number' ? Number(value) : kind === 'boolean' ? value === 'true' : value;
+			kind === 'number' ? Number(value) : kind === 'boolean' ? readSwitch(value) : value;
 		// A value the form would not offer is read as never saved.
 		if (isValidSetting(name, parsed)) Object.assign(settings, { [name]: parsed });
 	}
