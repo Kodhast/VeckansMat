@@ -361,7 +361,7 @@
 	{/if}
 
 	<h2>Textlistan</h2>
-	<TextListColumns saved={data.settings.textListColumns} />
+	<TextListColumns saved={data.settings.textListColumns} delivery={data.delivery} />
 </main>
 
 <OffersSheet open={showingOffers} onclose={() => (showingOffers = false)} />

@@ -1,0 +1,301 @@
+// Finds the shopping list's items at Coop, a step at a time: Claude says which departments to look
+// in, their pages are read, and Claude chooses a product for each item. Every step is saved, so
+// one that is cut off goes on where it was. See docs/beslut/0032-varor-hos-coop.md.
+import { itemKey, type ChooseStep, type CoopProduct } from '../../coop';
+import { answerText } from '../../names';
+import { askJson, type Ask } from '../claude/claude';
+import {
+	DEPARTMENT_PROMPT,
+	DEPARTMENT_SCHEMA,
+	departmentContent,
+	PRODUCT_PROMPT,
+	PRODUCT_SCHEMA,
+	productContent,
+	type Shelf,
+	type Wanted
+} from '../claude/coop-prompt';
+import {
+	departmentTimes,
+	forgetOtherStore,
+	getCoopStore,
+	getDelivery,
+	PRICES_FOR,
+	productsOf,
+	saveChoices,
+	saveCoopStore,
+	savedChoices,
+	saveDepartment,
+	saveDepartments,
+	type NewChoice,
+	type SavedChoice
+} from '../db/coop';
+import { CoopError, NO_ANSWER, StoreLostError, type CoopShop, type Department } from './pages';
+
+const DAY = 86_400_000;
+/** How long a department that could not be read is left alone. */
+const RETRY_AFTER = 10 * 60_000;
+/** How long the store and its cookies are used before Coop is asked again. */
+const STORE_FOR = 30 * DAY;
+/** Departments read in one step: some ten seconds, so that the view can say how it goes. */
+const READ_AT_ONCE = 8;
+/** Items in one call to Claude, and calls in one step. */
+const PICK_AT_ONCE = 12;
+const CALLS_AT_ONCE = 3;
+const MAX_DEPARTMENTS = 3;
+
+/** Why Claude chose nothing: it failed, or the month's cap is spent. */
+export class CoopChoiceError extends Error {
+	constructor(readonly reason: 'failed' | 'limit') {
+		super(`No products: ${reason}`);
+	}
+}
+
+const isOlder = (at: string, age: number, now: Date) => now.getTime() - Date.parse(at) > age;
+
+/** The items by their key, each once. */
+export function wantedItems(items: Wanted[]): Map<string, Wanted> {
+	const wanted = new Map<string, Wanted>();
+	for (const { text, amount } of items) {
+		const key = itemKey(text);
+		if (!wanted.has(key)) wanted.set(key, { text, amount });
+	}
+	return wanted;
+}
+
+/**
+ * Takes the next step towards a product for every item, and says which it was. Throws a CoopError
+ * when Coop could not be read, and a CoopChoiceError when Claude could not choose.
+ */
+export async function chooseStep(
+	db: D1Database,
+	shop: CoopShop,
+	ask: Ask,
+	weekStart: string,
+	items: Wanted[],
+	now = new Date()
+): Promise<ChooseStep> {
+	const wanted = wantedItems(items);
+	const store = await getCoopStore(db);
+	if (!store) throw new CoopError('Skriv in ert postnummer under Textlistan först.');
+	const saved = new Map((await savedChoices(db, [...wanted.keys()])).map((c) => [c.item, c]));
+
+	// What Claude did not find for another week's list may be there now.
+	const known = new Set(store.departments.map((d) => d.path));
+	const isPlaced = (choice?: SavedChoice) =>
+		choice &&
+		(choice.chosenAt ||
+			!choice.departments.length ||
+			choice.departments.some((d) => known.has(d))) &&
+		(!choice.chosenAt ||
+			choice.product ||
+			choice.origin === 'hand' ||
+			choice.weekStart === weekStart);
+	const unplaced = [...wanted].filter(([key]) => !isPlaced(saved.get(key)));
+	if (unplaced.length) {
+		const rows = unplaced.map(([, row]) => row);
+		const places = await askDepartments(store.departments, rows, ask);
+		// Items left out of the answer are asked about again in the next step, but what is left out
+		// also then must not keep the others from being chosen.
+		if (!places.size) {
+			if (unplaced.length === wanted.size) throw new CoopChoiceError('failed');
+			unplaced.forEach((_, i) => places.set(i, []));
+		}
+		await saveDepartments(
+			db,
+			[...places].map(([i, departments]) => ({ item: unplaced[i][0], departments }))
+		);
+		return { step: 'departments', left: new Set([...places.values()].flat()).size };
+	}
+
+	const times = await departmentTimes(db);
+	const isStale = (path: string) => {
+		if (!known.has(path)) return false;
+		const time = times.get(path);
+		if (!time) return true;
+		const isRead = time.readAt && !isOlder(time.readAt, PRICES_FOR, now);
+		return !isRead && (time.triedAt === time.readAt || isOlder(time.triedAt, RETRY_AFTER, now));
+	};
+	const all = [...saved.values()];
+	const waiting = all.filter((c) => !c.chosenAt);
+	// What is not chosen yet goes before new prices for what is.
+	const needed = [
+		...waiting.flatMap((c) => c.departments),
+		...all.flatMap((c) => (c.chosenAt && c.department) || [])
+	];
+	const stale = [...new Set(needed)].filter(isStale);
+	// An item is chosen for once its departments have been tried and one was read, or it has none.
+	const unchosen = waiting.filter(
+		(c) => !c.departments.length || c.departments.some((d) => times.get(d)?.readAt)
+	);
+	const isWaited = waiting.some((c) => c.departments.some(isStale));
+	if (stale.length && (isWaited || !unchosen.length)) {
+		const batch = stale.slice(0, READ_AT_ONCE);
+		let read = 0;
+		const findAgain = async (): Promise<ChooseStep> => {
+			const found = await shop.findStore(store.postcode);
+			// Another postcode may have been written in meanwhile.
+			if ((await getDelivery(db))?.postcode === store.postcode)
+				await saveCoopStore(db, store.postcode, found, now);
+			return { step: 'read', left: stale.length };
+		};
+		if (isOlder(store.foundAt, STORE_FOR, now)) return findAgain();
+		let left = stale.length;
+		try {
+			await shop.readDepartments(
+				store,
+				batch,
+				async (path, products) => {
+					left--;
+					if (products) read++;
+					await saveDepartment(db, path, products, now);
+				},
+				stale.length > batch.length
+			);
+		} catch (e) {
+			if (!(e instanceof StoreLostError)) throw e;
+			if (isOlder(store.foundAt, RETRY_AFTER, now)) return findAgain();
+			// The store was just found, so it is the department that does not answer. Finding the store
+			// again and again would spend the day's browser time.
+			await saveDepartment(db, e.path, null, now);
+			left--;
+		}
+		await forgetOtherStore(db, store.id);
+		if (!read) throw new CoopError(NO_ANSWER);
+		return { step: 'read', left };
+	}
+
+	if (unchosen.length) {
+		// Items from the same departments are asked about together, so fewer products are sent twice.
+		const sorted = unchosen
+			.toSorted((a, b) => (a.departments[0] ?? '').localeCompare(b.departments[0] ?? ''))
+			.slice(0, PICK_AT_ONCE * CALLS_AT_ONCE);
+		const batches = Array.from({ length: Math.ceil(sorted.length / PICK_AT_ONCE) }, (_, i) =>
+			sorted.slice(i * PICK_AT_ONCE, (i + 1) * PICK_AT_ONCE)
+		);
+		const names = new Map(store.departments.map((d) => [d.path, d.name]));
+		const answers = await Promise.allSettled(
+			batches.map(async (batch) => {
+				const paths = [...new Set(batch.flatMap((c) => c.departments))];
+				const products = await productsOf(db, paths);
+				const shelves = paths.flatMap((path) => {
+					const found = products.get(path);
+					return found ? [{ path, department: names.get(path) ?? path, products: found }] : [];
+				});
+				const rows = batch.map((c) => wanted.get(c.item)!);
+				const picked = await askProducts(shelves, rows, ask);
+				// Items left out of the answer are asked about again in the next step.
+				const choices = [...picked].map(([i, pick]): NewChoice => ({
+					item: batch[i].item,
+					ean: pick?.product.ean ?? null,
+					department: pick ? shelves[pick.shelf].path : null,
+					reason: pick?.reason ?? ''
+				}));
+				if (!choices.length) throw new CoopChoiceError('failed');
+				await saveChoices(db, weekStart, choices, now);
+			})
+		);
+		// What the other calls answered is saved, though one failed.
+		const failed = answers.find((a) => a.status === 'rejected');
+		if (failed) throw failed.reason;
+		return { step: 'pick', left: 0 };
+	}
+
+	if (waiting.length)
+		throw new CoopError('Några av Coops avdelningar gick inte att läsa. Försök igen om en stund.');
+	return { step: 'done', left: 0 };
+}
+
+/** Asks Claude where to look for each row: the departments' paths by the row's place in `rows`. */
+export async function askDepartments(
+	departments: Department[],
+	rows: Wanted[],
+	ask: Ask
+): Promise<Map<number, string[]>> {
+	const names = departments.map((d) => d.name);
+	const parsed = await askJson(
+		ask,
+		{
+			max_tokens: 8000,
+			system: DEPARTMENT_PROMPT,
+			output_config: { effort: 'low', format: { type: 'json_schema', schema: DEPARTMENT_SCHEMA } },
+			messages: [
+				{ role: 'user', content: [{ type: 'text', text: departmentContent(names, rows) }] }
+			]
+		},
+		(reason) => new CoopChoiceError(reason),
+		'departments at Coop',
+		'rows'
+	);
+	const places = new Map<number, string[]>();
+	for (const answer of parsed.rows) {
+		const i = Number(answer?.row) - 1;
+		if (!rows[i] || !Array.isArray(answer.departments)) continue;
+		const paths = answer.departments.flatMap(
+			(n: unknown) => departments[Number(n) - 1]?.path ?? []
+		);
+		places.set(i, [...new Set<string>(paths)].slice(0, MAX_DEPARTMENTS));
+	}
+	return places;
+}
+
+/** A product chosen for a row, the shelf it is on, and why to look at it, or empty. */
+interface Pick {
+	product: CoopProduct;
+	shelf: number;
+	reason: string;
+}
+
+/**
+ * Asks Claude for the product each row means, by the row's place in `rows`: null when it found
+ * none, and nothing for a row it left out of its answer. The app's own rules may make a choice
+ * less sure, never more.
+ */
+export async function askProducts(
+	shelves: Shelf[],
+	rows: Wanted[],
+	ask: Ask
+): Promise<Map<number, Pick | null>> {
+	const products = shelves.flatMap((s, shelf) => s.products.map((product) => ({ product, shelf })));
+	if (!products.length) return new Map(rows.map((_, i) => [i, null]));
+	const parsed = await askJson(
+		ask,
+		{
+			max_tokens: 8000,
+			system: PRODUCT_PROMPT,
+			output_config: { effort: 'medium', format: { type: 'json_schema', schema: PRODUCT_SCHEMA } },
+			messages: [{ role: 'user', content: [{ type: 'text', text: productContent(shelves, rows) }] }]
+		},
+		(reason) => new CoopChoiceError(reason),
+		'products at Coop',
+		'rows'
+	);
+	const picks = new Map<number, Pick | null>();
+	for (const answer of parsed.rows) {
+		const i = Number(answer?.row) - 1;
+		if (!rows[i] || picks.has(i)) continue;
+		const found = products[Number(answer.product) - 1];
+		if (!found) {
+			picks.set(i, null);
+			continue;
+		}
+		const claudes = answer.sure === true ? '' : answerText(answer.reason, 60) || 'Claude är osäker';
+		picks.set(i, { ...found, reason: claudes || doubt(rows[i], found.product) });
+	}
+	return picks;
+}
+
+/** The start of a longer word, which is the same in most of its forms: "tomater" and "tomat". */
+const stem = (word: string) => (word.length > 5 ? word.slice(0, 4) : word);
+
+/** What about a choice Claude is sure of the household should still look at, or empty. */
+export function doubt(row: Wanted, product: CoopProduct): string {
+	const said = itemKey(`${row.text} ${row.amount ?? ''}`);
+	const found = itemKey(`${product.name} ${product.brand} ${product.size}`);
+	// A pot is a living herb, and the shop has the same herb dried and cut.
+	if (/\bkruk/.test(said) && !/kruk/.test(found)) return 'Kanske inte i kruka';
+	const words = itemKey(row.text).match(/\p{L}{3,}/gu) ?? [];
+	// "Mjölk" is in "Mellanmjölk". A name with nothing of what was written may be something else.
+	if (words.length && !words.some((word) => found.includes(stem(word))))
+		return 'Heter något annat hos Coop';
+	return '';
+}

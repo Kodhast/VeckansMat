@@ -2,10 +2,14 @@ import { fail } from '@sveltejs/kit';
 import { env, waitUntil } from 'cloudflare:workers';
 import { askFor } from '#lib/server/claude/claude.ts';
 import { sortOffers } from '#lib/server/offer-ingredients.ts';
+import { getDelivery, saveCoopStore } from '#lib/server/db/coop.ts';
+import { CoopError } from '#lib/server/coop/pages.ts';
+import { coopShop } from '#lib/server/coop/shop.ts';
 import { getSettings, listPeople, saveSettings } from '#lib/server/db/household.ts';
 import { getChain, listChains, setChainEnabled, setChainStore } from '#lib/server/db/offers.ts';
 import { fetchChain, isStale, offerSites } from '#lib/server/offers/index.ts';
 import { readSwitch, readTextColumns, type Settings } from '#lib/household.ts';
+import { readPostcode } from '#lib/coop.ts';
 import { hasStores, isChain, type Chain } from '#lib/offers.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -17,12 +21,13 @@ const NUMBERS = [
 ] as const;
 
 export const load: PageServerLoad = async () => {
-	const [people, settings, chains] = await Promise.all([
+	const [people, settings, chains, delivery] = await Promise.all([
 		listPeople(env.DB),
 		getSettings(env.DB),
-		listChains(env.DB)
+		listChains(env.DB),
+		getDelivery(env.DB)
 	]);
-	return { people, settings, chains };
+	return { people, settings, chains, delivery };
 };
 
 /** The chain the form names, or null when it names none. */
@@ -59,6 +64,21 @@ export const actions: Actions = {
 				return fail(400, { error: 'Det gick inte att spara. Ladda om sidan och försök igen.' });
 			throw e;
 		}
+	},
+
+	/** Asks Coop which store delivers to the postcode, for the product numbers (#266). */
+	postcode: async ({ request }) => {
+		const postcode = readPostcode(String((await request.formData()).get('postcode') ?? ''));
+		if (!postcode) return fail(400, { error: 'Skriv postnumret med fem siffror.' });
+		try {
+			await saveCoopStore(env.DB, postcode, await coopShop(env).findStore(postcode), new Date());
+		} catch (e) {
+			if (!(e instanceof CoopError)) throw e;
+			// A postcode Coop does not deliver to is no fault.
+			if (e.cause) console.error("Coop's store was not found", e);
+			return fail(502, { error: e.message });
+		}
+		return { delivery: await getDelivery(env.DB) };
 	},
 
 	/** Switches a chain on or off. Switched on, it is fetched at once if it can be. */

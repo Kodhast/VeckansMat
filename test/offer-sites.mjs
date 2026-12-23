@@ -206,6 +206,52 @@ export const coopAnswer = {
 	]
 };
 
+const coopProduct = (ean, name, size, price, extra = {}) => ({
+	ean,
+	name,
+	manufacturerName: 'Exempel',
+	packageSizeInformation: size,
+	salesUnit: 'Styck',
+	salesPriceData: { b2cPrice: price },
+	imageUrl: `http://res.cloudinary.com/coopsverige/image/upload/v1/cloud/${ean}.tiff`,
+	...extra
+});
+
+/** A few departments of Coop's shop with their products, by their addresses. */
+export const coopShelves = {
+	'/varor/frukt-gronsaker/lok': [
+		coopProduct('2000000000011', 'Gul lök', 'gram', 14.95, { salesUnit: 'Vikt' }),
+		coopProduct('2000000000028', 'Röd lök', '100 gram ungefärlig vikt', 4.5)
+	],
+	'/varor/brod/matbrod': [
+		coopProduct('2000000000042', 'Rågbröd skivat', '500 g', 24.9),
+		coopProduct('2000000000059', 'Formfranska', '700 g', 22.5)
+	],
+	// Its address has e for é.
+	'/varor/fisk/file': [coopProduct('2000000000066', 'Torskfilé', '400 g', 89)]
+};
+
+/** The store of a postcode with its departments, as Coop's pages are answered. */
+export const coopDelivery = {
+	code: '900001',
+	name: 'Stora Coop Exempelby',
+	tree: {
+		nodes: [
+			{
+				name: 'Frukt & grönsaker',
+				url: '/x',
+				children: [{ name: 'Lök', url: '/x', children: [] }]
+			},
+			{ name: 'Bröd', url: '/x', children: [{ name: 'Matbröd', url: '/x', children: [] }] },
+			{
+				name: 'Fisk',
+				url: '/x',
+				children: [{ name: 'Filé', url: '/varor/fisk/fil-', children: [] }]
+			}
+		]
+	}
+};
+
 /**
  * What the made-up site answers at a path, which starts with the chain's host as offerSites() asks:
  * /www.willys.se/search/campaigns/offline?q=9001. Null for an address it does not have.
@@ -235,6 +281,10 @@ export function offerSite(path) {
 		if (coopStores.some((id) => at === `/butiker-erbjudanden/${id}/`)) {
 			return json({ name: 'Stora Coop Exempelby', answer: coopAnswer });
 		}
+		// Likewise the shop: the store that delivers to a postcode, and a department's products.
+		if (at === '/postnummer/12345') return json(coopDelivery);
+		const shelf = coopShelves[at.replace('/handla', '')];
+		if (shelf) return json({ results: { count: shelf.length, items: shelf } });
 	}
 	if (host === 'www.lidl.se') {
 		if (at === '/') return html(lidlStart);

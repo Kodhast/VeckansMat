@@ -227,7 +227,8 @@ test('the amount is taken out of the text list and put back, but not the name', 
 }) => {
 	await open(page, '/installningar');
 	const { used, unused, example } = textList(page);
-	await expect(unused).toHaveText('Allt är med');
+	await expect(unused.getByRole('listitem')).toContainText(['Artikelnummer', 'Pris']);
+	await expect(unused).not.toContainText('Mängd');
 	await expect(page.getByRole('button', { name: 'Ta bort Namn' })).toHaveCount(0);
 	await page.getByRole('button', { name: 'Ta bort Mängd' }).click();
 	await expect(unused).toContainText('Mängd');

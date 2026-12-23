@@ -36,3 +36,4 @@ med `/adr` i Claude Code.
 | [0029](0029-rostfragan-forsvinner.md)              | Röstfrågan försvinner, gemensam röstknapp       | Beslutat, avbockade rätter 0031                   |
 | [0030](0030-cloudflare-skills-fran-pluginen.md)    | Cloudflares skills från pluginen                | Beslutat                                          |
 | [0031](0031-rosten-pa-avbockade-ratter.md)         | Rösten syns på avbockade rätter                 | Beslutat                                          |
+| [0032](0032-varor-hos-coop.md)                     | Artikelnummer och pris från Coop                | Beslutat                                          |

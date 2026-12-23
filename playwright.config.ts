@@ -26,6 +26,7 @@ export default defineConfig({
 		worker('handla', 4175),
 		worker('manadstak', 4176),
 		worker('erbjudanden', 4177, ['test/e2e-seed.sql', 'test/e2e-offers.sql']),
+		worker('coop', 4179),
 		// No dishes and no weeks, for what the lists say when they are empty.
 		worker('tom', 4178, []),
 		{ command: 'node test/e2e-recipe-site.mjs', port: 4174 }
@@ -35,7 +36,8 @@ export default defineConfig({
 	reporter: process.env.CI ? 'github' : 'list',
 	// The household uses the app on Android phones, so that is the device tested. Handla and the
 	// month's cap for Claude change the same weeks and the same month as the rest, so they have their
-	// own Worker each, and the offers have one whose offers no other test fetches anew.
+	// own Worker each, and the offers have one whose offers no other test fetches anew. The products at
+	// Coop change what the list is sent with, so they have one too.
 	projects: [
 		{
 			name: 'mobile',
@@ -44,6 +46,7 @@ export default defineConfig({
 				'**/manadstak.svelte.e2e.ts',
 				'**/handla.svelte.e2e.ts',
 				'**/erbjudanden.svelte.e2e.ts',
+				'**/coop.svelte.e2e.ts',
 				'**/tom.svelte.e2e.ts'
 			]
 		},
@@ -56,6 +59,11 @@ export default defineConfig({
 			name: 'erbjudanden',
 			use: { ...devices['Pixel 7'], baseURL: 'http://localhost:4177' },
 			testMatch: '**/erbjudanden.svelte.e2e.ts'
+		},
+		{
+			name: 'coop',
+			use: { ...devices['Pixel 7'], baseURL: 'http://localhost:4179' },
+			testMatch: '**/coop.svelte.e2e.ts'
 		},
 		{
 			name: 'tom',

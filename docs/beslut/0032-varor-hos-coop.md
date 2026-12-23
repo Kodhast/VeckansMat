@@ -1,0 +1,48 @@
+# 0032. Artikelnummer och pris från Coop
+
+- **Status:** Beslutat
+- **Datum:** 2026-12-23
+
+## Sammanhang
+
+Den som beställer efter textlistan hittar varan snabbast på dess nummer, och hushållet vill se
+priset (#266). Varken nummer eller pris finns i appen förrän varje rad har en vald vara. Coop har
+inget dokumenterat API för sina varor. `robots.txt` förbjuder söksidorna men tillåter
+avdelningarna.
+
+## Beslut
+
+- **Avdelningssidorna läses i Cloudflares webbläsare**, som erbjudandena i beslut 0023. Det sidan
+  själv får från Coop läses av ett skript som lagts in före sidans egna. Appen använder aldrig
+  Coops nyckel eller söksidor. Bilder och typsnitt laddas inte.
+  Webbläsaren lämnas öppen mellan stegen, eftersom gratisnivån startar högst en ny var 20:e sekund.
+- **Butiken kommer av postnumret.** Appen skriver det i Coops egen ruta "Var är du?", som visas när
+  en vara läggs i en anonym korg. Korgens kakor sparas och ger samma butik vid nästa läsning. De
+  hämtas om efter 30 dagar, eller när Coop visar en annan butik. Appen loggar aldrig in, och korgen
+  är inte hushållets.
+- **Haiku väljer i två steg** (`COOP_MODEL`): först högst tre avdelningar per rad ur Coops lista,
+  sedan en vara bland dem. Den säger om valet är säkert och annars varför. Regler i koden
+  (`doubt()`) kan bara göra ett val osäkrare. Prompterna mäts med `npm run eval:coop`.
+- **Ett steg per anrop.** Vyn ber om nästa steg tills allt är valt. Varje steg sparas, så den som
+  lämnar vyn fortsätter där det slutade.
+- **Valet hör till radens text** och minns till nästa lista. En rad med ändrad text är en annan rad.
+  Ett val gjort för hand ändras aldrig av appen. En vara som inte längre syns på avdelningssidan
+  behåller sitt nummer men hamnar under "Titta extra på".
+- **Priset är per förpackning, eller per kilo för lösvikt**, utan kampanjer. Ingen radsumma: då
+  måste appen räkna ut antal förpackningar ur till exempel "2 msk olivolja".
+- **Priser gäller i en vecka.** Därefter säger "Gå igenom listan" att de är gamla, och avdelningen
+  läses om när Varor hos Coop öppnas. Listan går att skicka ändå. Samma sak gäller priserna från
+  den förra butiken när postnumret ändras.
+- Postnummer, butik och kakor ligger bara i databasen, aldrig i repot.
+
+## Följder
+
+- En avdelningssida visar de 48 mest köpta varorna. En ovanligare vara hittas inte, och går då inte
+  heller att söka fram i appen. Fler sidor per avdelning går att läsa senare om det behövs.
+- Sökningen i "Byt vara" gäller bara avdelningar som appen har läst.
+- En lista med 30 nya rader tog 75 sekunder och kostade under en cent mot riktiga coop.se. Gratisnivån
+  hos Cloudflare ger 10 minuter webbläsartid per dygn, som delas med erbjudandena.
+- Sidorna är odokumenterade och kan ändras utan förvarning. Då säger vyn det, och listan går att
+  skicka utan nummer.
+- Coops träd av avdelningar har adresser där é och ü saknas. Adressen görs därför av namnen.
+- Lokalt och i Playwright är butiken påhittad (`madeUpShop`), utan webbläsare.

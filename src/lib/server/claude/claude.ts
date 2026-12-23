@@ -4,7 +4,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { env } from 'cloudflare:workers';
 
 /** What a call is for, kept with its cost. */
-type Purpose = 'recipe' | 'menu' | 'shopping' | 'category' | 'offer';
+type Purpose = 'recipe' | 'menu' | 'shopping' | 'category' | 'offer' | 'coop';
 
 /** Sends a request without its model, which the caller chooses. */
 export type Ask = (
@@ -72,7 +72,8 @@ const MODELS = {
 	menu: 'MENU_MODEL',
 	shopping: 'SHOPPING_MODEL',
 	category: 'CATEGORY_MODEL',
-	offer: 'OFFER_MODEL'
+	offer: 'OFFER_MODEL',
+	coop: 'COOP_MODEL'
 } as const satisfies Record<Purpose, keyof Env>;
 
 /**
