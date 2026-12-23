@@ -650,14 +650,18 @@ async function textTop(locator: Locator) {
 test('a day keeps at most a dish name, even when a whole page is pasted in', async ({ page }) => {
 	await open(page, '/');
 	const pasted = `Kycklinggryta ${'med mycket text från en receptsida '.repeat(10)}`;
-	await writeDay(page, 'fredag', pasted);
+	const kept = page.getByRole('button', {
+		name: `Middag fredag: ${pasted.slice(0, 100).trim()}`,
+		exact: true
+	});
+	// Not writeDay(), which waits for the whole text: it shows only until the server has answered.
+	await page.getByRole('button', { name: /^Middag fredag/ }).click();
+	await page.getByRole('textbox', { name: 'Middag fredag' }).fill(pasted);
+	await page.keyboard.press('Enter');
+	await expect(kept).toBeVisible();
 	await page.keyboard.press('Escape');
 	await reload(page);
-
-	const kept = pasted.slice(0, 100).trim();
-	await expect(
-		page.getByRole('button', { name: `Middag fredag: ${kept}`, exact: true })
-	).toBeVisible();
+	await expect(kept).toBeVisible();
 
 	await page.getByRole('button', { name: /^Middag fredag:/ }).click();
 	await page.getByRole('button', { name: 'Töm raden' }).click();
