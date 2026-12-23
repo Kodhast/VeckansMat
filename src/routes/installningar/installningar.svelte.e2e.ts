@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { assertSinglePrimaryAction } from '@kodhast/web-ui/prov.js';
 import { fromAccountMenu, open, reload, saved } from '../../../test/e2e';
 
@@ -23,18 +23,18 @@ test('a person is added with what they do not eat, changed and removed', async (
 	await page.getByRole('link', { name: 'Lägg till person' }).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Ny person');
 	// Only spaces passes the browser's check of the required field, and not the server's.
-	await page.getByLabel('Namn').fill('  ');
+	await page.getByRole('textbox', { name: 'Namn' }).fill('  ');
 	await page.getByRole('button', { name: 'Spara' }).click();
 	await expect(page.getByRole('alert')).toHaveText('Skriv ett namn.');
 
-	await page.getByLabel('Namn').fill('Kim');
+	await page.getByRole('textbox', { name: 'Namn' }).fill('Kim');
 	await page.getByLabel('Krav').fill('Äter inte fisk\nTål inte nötter');
 	await page.getByRole('button', { name: 'Spara' }).click();
 	const kim = page.locator('a.kh-row', { hasText: 'Kim' });
 	await expect(kim).toContainText('Äter inte fisk');
 
 	await kim.click();
-	await page.getByLabel('Namn').fill('Kim Test');
+	await page.getByRole('textbox', { name: 'Namn' }).fill('Kim Test');
 	await page.getByRole('button', { name: 'Spara' }).click();
 	await expect(page.locator('a.kh-row', { hasText: 'Kim Test' })).toBeVisible();
 
@@ -156,16 +156,195 @@ test('chains and a store are chosen for the offers, and fetched at once', async 
 	await expect(page.getByRole('switch', { name: 'Räkna med medlemspriser' })).not.toBeChecked();
 });
 
-test('the amount can be left out of the list sent as text', async ({ page }) => {
+/** The two lists of what follows with the text, and the example under them. */
+const textList = (page: Page) => ({
+	used: page.getByRole('list', { name: 'Ska vara med', exact: true }),
+	unused: page.getByRole('list', { name: 'Ska inte vara med' }),
+	example: page.getByRole('region', { name: 'Så blir en rad' }),
+	handle: (name: string) => page.getByRole('button', { name: `Flytta ${name}` })
+});
+
+/** The middle of what the locator finds, scrolled into view. */
+async function middle(locator: Locator) {
+	await locator.scrollIntoViewIfNeeded();
+	const box = (await locator.boundingBox())!;
+	return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+test('the text list’s columns are dragged by a finger into another order', async ({ page }) => {
 	await open(page, '/installningar');
-	const amount = page.getByRole('switch', { name: 'Mängd' });
-	const example = page.getByRole('region', { name: 'Så blir en rad' });
-	await expect(amount).toBeChecked();
+	const { used, example, handle } = textList(page);
+	await expect(used.getByRole('listitem')).toContainText(['Namn', 'Mängd']);
 	await expect(example).toContainText('Mjölk\t3 st', { useInnerText: true });
-	await amount.click();
+
+	const from = await middle(handle('Mängd'));
+	const scrolled = await page.evaluate(() => window.scrollY);
+	const client = await page.context().newCDPSession(page);
+	const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', dx = 0, dy = 0) =>
+		client.send('Input.dispatchTouchEvent', {
+			type,
+			touchPoints: type === 'touchEnd' ? [] : [{ x: from.x + dx, y: from.y + dy }]
+		});
+	await touch('touchStart');
+	// Sideways and up, which elsewhere swipes to another view or scrolls.
+	for (let i = 1; i <= 8; i++) await touch('touchMove', -10 * i, -11 * i);
+	await expect(page.locator('.kh-reorder__preview')).toContainText('Mängd');
+	await expect(page.locator('.kh-reorder__indicator')).toBeAttached();
+	await touch('touchEnd');
+
+	await expect(page.locator('.kh-reorder__preview')).toHaveCount(0);
+	await expect(used.getByRole('listitem')).toContainText(['Mängd', 'Namn']);
+	await expect(example).toContainText('3 st\tMjölk', { useInnerText: true });
+	expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+	await expect(page).toHaveURL(/\/installningar$/);
+	await reload(page);
+	await expect(used.getByRole('listitem')).toContainText(['Mängd', 'Namn']);
+});
+
+test('a row let go outside the list stays, and one is moved by the arrow keys', async ({
+	page
+}) => {
+	await open(page, '/installningar');
+	const { used, handle } = textList(page);
+	const from = await middle(handle('Mängd'));
+	await page.mouse.move(from.x, from.y);
+	await page.mouse.down();
+	await page.mouse.move(from.x, from.y + 80, { steps: 4 });
+	await expect(page.locator('.kh-reorder__indicator')).toBeAttached();
+	await page.mouse.move(from.x, 5, { steps: 4 });
+	await expect(page.locator('.kh-reorder__indicator')).toHaveCount(0);
+	await page.mouse.up();
+	await expect(used.getByRole('listitem')).toContainText(['Mängd', 'Namn']);
+
+	await handle('Mängd').press('ArrowDown');
+	await expect(used.getByRole('listitem')).toContainText(['Namn', 'Mängd']);
+	await expect(handle('Mängd')).toBeFocused();
+	await saved(page);
+});
+
+test('the amount is taken out of the text list and put back, but not the name', async ({
+	page
+}) => {
+	await open(page, '/installningar');
+	const { used, unused, example } = textList(page);
+	await expect(unused).toHaveText('Allt är med');
+	await expect(page.getByRole('button', { name: 'Ta bort Namn' })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Ta bort Mängd' }).click();
+	await expect(unused).toContainText('Mängd');
 	await expect(example).not.toContainText('3 st');
 	await reload(page);
-	await expect(amount).not.toBeChecked();
-	await amount.click();
+	await expect(used.getByRole('listitem')).toHaveCount(1);
+	await page.getByRole('button', { name: 'Lägg till Mängd' }).click();
+	await expect(used.getByRole('listitem')).toContainText(['Namn', 'Mängd']);
+	await saved(page);
+});
+
+test('two quick moves in the text list keep the last, and a failed save goes back', async ({
+	page
+}) => {
+	await open(page, '/installningar');
+	const { used, handle } = textList(page);
+	const sent: string[] = [];
+	await page.route(/installningar\?\/settings$/, async (route) => {
+		sent.push(
+			route
+				.request()
+				.postData()!
+				.match(/text,amount|amount,text/)![0]
+		);
+		// The first is slow, so it would be saved last if both were sent at once.
+		if (sent.length === 1) await new Promise((done) => setTimeout(done, 500));
+		await route.continue();
+	});
+	await handle('Mängd').press('ArrowUp');
+	await handle('Mängd').press('ArrowDown');
+	await handle('Mängd').press('ArrowUp');
+	await handle('Mängd').press('ArrowDown');
+	await handle('Mängd').press('ArrowUp');
+	await saved(page);
+	expect(sent.at(-1)).toBe('amount,text');
+	await page.unroute(/installningar\?\/settings$/);
+	await reload(page);
+	await expect(used.getByRole('listitem')).toContainText(['Mängd', 'Namn']);
+
+	await page.route(/installningar\?\/settings$/, (route) => route.abort());
+	await handle('Mängd').press('ArrowDown');
+	await expect(page.getByRole('alert')).toHaveText('Det gick inte att spara. Försök igen.');
+	await expect(used.getByRole('listitem')).toContainText(['Mängd', 'Namn']);
+	await page.unroute(/installningar\?\/settings$/);
+	await handle('Mängd').press('ArrowDown');
+	await expect(page.getByRole('alert')).toHaveCount(0);
+	await saved(page);
+});
+
+test('a waiting change to the text list is sent when the app is put away, or the one before fails', async ({
+	page
+}) => {
+	await open(page, '/installningar');
+	const { used } = textList(page);
+	const sent: string[] = [];
+	let fail = () => {};
+	await page.route(/installningar\?\/settings$/, async (route) => {
+		sent.push(route.request().postData()!);
+		if (sent.length > 1) return route.continue();
+		await new Promise<void>((done) => (fail = done));
+		await route.abort();
+	});
+	await page.getByRole('button', { name: 'Ta bort Mängd' }).click();
+	await page.getByRole('button', { name: 'Lägg till Mängd' }).click();
+	await expect.poll(() => sent).toHaveLength(1);
+	await page.evaluate(() => {
+		Object.defineProperty(document, 'visibilityState', { value: 'hidden' });
+		document.dispatchEvent(new Event('visibilitychange'));
+	});
+	await expect.poll(() => sent).toHaveLength(2);
+	fail();
+	await saved(page);
+	await expect(page.getByRole('alert')).toHaveCount(0);
+
+	sent.length = 0;
+	await reload(page);
+	await expect(used.getByRole('listitem')).toContainText(['Namn', 'Mängd']);
+	await page.getByRole('button', { name: 'Flytta Mängd' }).press('ArrowUp');
+	await page.getByRole('button', { name: 'Flytta Mängd' }).press('ArrowDown');
+	await expect.poll(() => sent).toHaveLength(1);
+	fail();
+	await saved(page);
+	expect(sent).toHaveLength(2);
+	await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('a failed save while a row is dragged leaves no row hanging', async ({ page }) => {
+	await open(page, '/installningar');
+	const { used, unused, handle } = textList(page);
+	const preview = page.locator('.kh-reorder__preview');
+	await page.getByRole('button', { name: 'Ta bort Mängd' }).click();
+	await saved(page);
+	let fail = () => {};
+	await page.route(/installningar\?\/settings$/, async (route) => {
+		await new Promise<void>((done) => (fail = done));
+		await route.abort();
+	});
+	await page.getByRole('button', { name: 'Lägg till Mängd' }).click();
+	const from = await middle(handle('Mängd'));
+	await page.mouse.move(from.x, from.y);
+	await page.mouse.down();
+	await page.mouse.move(from.x, from.y - 30, { steps: 3 });
+	await expect(preview).toContainText('Mängd');
+	fail();
+	await expect(unused).toContainText('Mängd');
+	await expect(preview).toHaveCount(0);
+	await page.mouse.up();
+	await page.unroute(/installningar\?\/settings$/);
+
+	await page.getByRole('button', { name: 'Lägg till Mängd' }).click();
+	await saved(page);
+	const again = await middle(handle('Mängd'));
+	await page.mouse.move(again.x, again.y);
+	await page.mouse.down();
+	await page.mouse.move(again.x, again.y - 80, { steps: 3 });
+	await page.mouse.up();
+	await expect(used.getByRole('listitem')).toContainText(['Mängd', 'Namn']);
+	await handle('Mängd').press('ArrowDown');
 	await saved(page);
 });

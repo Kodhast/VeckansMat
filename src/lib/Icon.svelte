@@ -86,6 +86,10 @@
 			'm21 15-5-5L5 21'
 		],
 		tag: ['M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z', 'M7.5 7.5h.01'],
+		// The handle to drag a row by, six dots.
+		grip: ['M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01'],
+		addCircle: ['M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z', 'M8 12h8M12 8v8'],
+		removeCircle: ['M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z', 'M8 12h8'],
 		// Laga: a pot on the stove, a kitchen timer, and the screen kept on.
 		cook: [
 			'M4 10h16v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z',

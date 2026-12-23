@@ -1,5 +1,4 @@
 import { env } from 'cloudflare:workers';
-import { textColumns } from '#lib/household.ts';
 import { getSettings } from '#lib/server/db/household.ts';
 import { getShoppingList } from '#lib/server/db/shopping.ts';
 import { shownWeek } from '#lib/weeks.ts';
@@ -12,5 +11,5 @@ export const load: PageServerLoad = async ({ url }) => {
 		getShoppingList(env.DB, weekStart),
 		getSettings(env.DB)
 	]);
-	return { weekStart, items, columns: textColumns(settings) };
+	return { weekStart, items, columns: settings.textListColumns };
 };

@@ -1,5 +1,9 @@
 // The household's settings for every week, with the limits the form keeps to.
 
+/** What a row of the list sent as text can have: the item's name and its amount. */
+export const TEXT_COLUMNS = ['text', 'amount'] as const;
+export type TextColumn = (typeof TEXT_COLUMNS)[number];
+
 export interface Settings {
 	/** Free text that Claude reads, such as "Fish once a week". */
 	menuRules: string;
@@ -13,8 +17,8 @@ export interface Settings {
 	favouriteRepeatWeeks: number;
 	/** Whether offers only for members, such as Stammis or Willys Plus, count. */
 	memberPrices: boolean;
-	/** Whether each row of the list sent as text has the amount after the item (#256). */
-	textListAmount: boolean;
+	/** What each row of the list sent as text has, from left to right (#264). Always the name. */
+	textListColumns: readonly TextColumn[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -24,7 +28,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	repeatWeeks: 4,
 	favouriteRepeatWeeks: 2,
 	memberPrices: true,
-	textListAmount: true
+	textListColumns: TEXT_COLUMNS
 };
 
 export const MAX_NEW_DISHES = 3;
@@ -39,9 +43,11 @@ export const favouriteWeeks = (settings: Settings) =>
 export const readSwitch = (value: string): boolean | undefined =>
 	value === 'true' ? true : value === 'false' ? false : undefined;
 
-/** The columns after the item in the list sent as text, in their order. */
-export const textColumns = (settings: Pick<Settings, 'textListAmount'>): 'amount'[] =>
-	settings.textListAmount ? ['amount'] : [];
+/** The columns in their order, as sent and stored. One that is unknown or comes again is left out. */
+export const readTextColumns = (value: string): TextColumn[] =>
+	[...new Set(value.split(','))].filter((name): name is TextColumn =>
+		(TEXT_COLUMNS as readonly string[]).includes(name)
+	);
 
 /** Whether a value is one the form offers. */
 export function isValidSetting<K extends keyof Settings>(
@@ -49,7 +55,9 @@ export function isValidSetting<K extends keyof Settings>(
 	value: Settings[K] | undefined
 ): boolean {
 	if (key === 'menuRules') return typeof value === 'string';
-	if (key === 'memberPrices' || key === 'textListAmount') return typeof value === 'boolean';
+	if (key === 'memberPrices') return typeof value === 'boolean';
+	// Without the name, an item that lacks the rest would be an empty row.
+	if (key === 'textListColumns') return (value as readonly TextColumn[]).includes('text');
 	const n = value as number;
 	if (key === 'newDishesPerWeek') return Number.isInteger(n) && n >= 0 && n <= MAX_NEW_DISHES;
 	if (key === 'repeatWeeks' || key === 'favouriteRepeatWeeks')
