@@ -30,7 +30,7 @@
 	},
 	"dependencies": {
 		"@anthropic-ai/sdk": "^1.10.0",
-		"@cloudflare/puppeteer": "^1.4.0",
+		"@cloudflare/puppeteer": "^3.0.0",
 		"@kodhast/web-ui": "github:Kodhast/web-ui#v3.16.0"
 	},
 	"devDependencies": {
