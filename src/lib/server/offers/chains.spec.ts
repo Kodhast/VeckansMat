@@ -176,11 +176,16 @@ describe('Lidl', () => {
 describe('Coop', () => {
 	const slim = () => coop.slimAnswer(JSON.stringify(coopAnswer));
 
-	it('makes the answer smaller in the browser: each offer once, with its group', () => {
+	it('makes the answer smaller in the browser: each offer once, with its first department', () => {
 		const offers = slim() as Record<string, unknown>[];
-		expect(offers.map((o) => o.id)).toEqual(['1-1', '1-2', '1-4', '1-5']);
-		expect(offers[0].group).toBe('Fågel, fisk & kött');
-		expect(offers[1]).not.toHaveProperty('clusterInteriorOffers');
+		expect(offers.map((o) => [o.offerHeading, o.category])).toEqual([
+			['Nötfärs', 'Fågel, fisk & kött'],
+			['Krossade tomater', 'Skafferi'],
+			['Lösviktsgodis', 'Godis & snacks'],
+			['Ved', 'Hem & fritid'],
+			['Leksaker', 'Hem & fritid']
+		]);
+		expect(offers[0]).not.toHaveProperty('articles');
 		expect(coop.slimAnswer('<html>Ny sida</html>')).toBeNull();
 		expect(coop.slimAnswer('{"offers":[]}')).toBeNull();
 	});
@@ -208,12 +213,41 @@ describe('Coop', () => {
 				size: '390-500 g',
 				price: '3 för 20 kr',
 				comparePrice: '13,33-17,09 kr/kg',
-				category: 'Färskt Protein',
+				category: 'Skafferi',
 				member: false
 			}),
-			expect.objectContaining({ name: 'Lösviktsgodis', brand: '', price: '69,90 kr/kg' }),
-			expect.objectContaining({ name: 'Ved', price: '2 för 199 kr, 4 för 369 kr' })
+			expect.objectContaining({ name: 'Lösviktsgodis', size: '', price: '69,90 kr/kg' }),
+			expect.objectContaining({
+				name: 'Ved',
+				price: '199 kr',
+				validFrom: '2026-10-28',
+				validTo: '2026-10-28'
+			}),
+			expect.objectContaining({ name: 'Leksaker', price: '30 % rabatt' })
 		]);
+	});
+
+	it('writes the compare price without its label, however Coop writes it', () => {
+		const [offer] = slim() as Record<string, unknown>[];
+		const compared = (dealComparisionPriceEnriched: unknown) =>
+			coop.parseOffers([{ ...offer, dealComparisionPriceEnriched }])[0].comparePrice;
+		expect(compared('Jfr-pris 90kr/kg.')).toBe('90 kr/kg');
+		expect(compared('Jmfrpris: 31,25-41,67/kg')).toBe('31,25-41,67 kr/kg');
+		expect(compared('')).toBe('');
+	});
+
+	it('leaves out an offer whose price would be shown wrong', () => {
+		const [first, second] = slim() as Record<string, unknown>[];
+		for (const change of [
+			{ priceTerm: { termStyle: 'ladder', offerPrice: 20, quantityOfMeasure: 1 } },
+			{ priceTerm: { termStyle: 'percentageOff', percentageOff: 30, quantityOfMeasure: 2 } },
+			{ priceTerm: undefined },
+			{ offerRulesText: 'Handla andra varor för 500:- så får du köpa:' }
+		]) {
+			const odd = { ...second, ...change };
+			expect(coop.parseOffers([first, odd]).map((o) => o.name)).toEqual(['Nötfärs']);
+			expect(() => coop.parseOffers([odd])).toThrow(OfferError);
+		}
 	});
 
 	it("finds stores in the sitemap by name, without å, ä and ö, and opens the store's page", async () => {
@@ -230,7 +264,7 @@ describe('Coop', () => {
 			return { name: ' Stora Coop Exempelby ', offers: slim() };
 		};
 		const { offers, storeName } = await coop.fetchOffers('stora-coop/stora-coop-exempelby', open);
-		expect(offers).toHaveLength(4);
+		expect(offers).toHaveLength(5);
 		expect(storeName).toBe('Stora Coop Exempelby');
 		expect(opened).toEqual([
 			'https://www.coop.se/butiker-erbjudanden/stora-coop/stora-coop-exempelby/'
@@ -243,6 +277,6 @@ describe('Coop', () => {
 			'Coop svarade i ett format appen inte känner igen.'
 		);
 		expect(() => coop.parseOffers([])).toThrow('Coop visade inga erbjudanden för butiken.');
-		expect(() => coop.parseOffers([{ id: 'x', content: {} }])).toThrow(OfferError);
+		expect(() => coop.parseOffers([{ offerHeading: 'Ny form' }])).toThrow(OfferError);
 	});
 });

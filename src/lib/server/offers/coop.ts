@@ -66,7 +66,7 @@ export async function fetchOffers(
 
 /**
  * Coop's answer made small enough to send from the browser: each offer once, without the products
- * it covers, and with the name of the group it is sorted under. Null when it is not Coop's answer.
+ * it covers, and with the first department it is sorted under. Null when it is not Coop's answer.
  *
  * Runs in the browser from its source text, so it must use nothing outside itself and must not
  * define functions inside itself, which the bundler would name with a helper the page lacks.
@@ -74,12 +74,12 @@ export async function fetchOffers(
 export function slimAnswer(text: string): unknown {
 	try {
 		const offers = new Map<unknown, Record<string, unknown>>();
-		for (const group of JSON.parse(text).sortingGroups) {
-			for (const offer of group.offers ?? []) {
-				const kept = offers.get(offer.id) ?? offer;
-				delete kept.clusterInteriorOffers;
-				if (group.id !== 'alla') kept.group ??= group.name;
-				offers.set(offer.id, kept);
+		for (const category of JSON.parse(text).categories) {
+			for (const offer of category.offers) {
+				const kept = offers.get(offer.offerId) ?? offer;
+				delete kept.articles;
+				if (category.name !== 'Alla') kept.category ??= category.name;
+				offers.set(offer.offerId, kept);
 			}
 		}
 		return [...offers.values()];
@@ -92,24 +92,26 @@ export function slimAnswer(text: string): unknown {
 export function parseOffers(list: unknown): Offer[] {
 	if (!Array.isArray(list)) throw formatError(LABEL);
 	const offers = list.filter(isObject).flatMap((offer): Offer[] => {
-		const content = isObject(offer.content) ? offer.content : {};
-		const deal = isObject(offer.priceInformation) ? offer.priceInformation : {};
-		const name = tidy(content.title);
-		const price = priceText(deal);
-		const validTo = day(offer.campaignEndDate);
-		if (!name || !price || !validTo) return [];
+		const name = tidy(offer.offerHeading);
+		const price = isObject(offer.priceTerm) ? priceText(offer.priceTerm) : '';
+		const validTo = day(offer.validityEnd);
+		// One with a rule, such as other goods for 500 kr first, would look cheaper than it is.
+		if (!name || !price || !validTo || tidy(offer.offerRulesText)) return [];
 		return [
 			{
 				name,
-				// Coop writes "." for a product without a brand, such as loose sweets.
-				brand: /[\p{L}\d]/u.test(tidy(content.brand)) ? tidy(content.brand) : '',
-				size: withoutStop(content.amountInformation),
+				// A product without a brand, such as loose sweets, may have a "." for it.
+				brand: /[\p{L}\d]/u.test(tidy(offer.brand)) ? tidy(offer.brand) : '',
+				size: withoutStop(offer.contentAndTypeEnriched),
 				price,
-				comparePrice: perUnit(withoutStop(content.comparativePriceText)),
-				category:
-					tidy(offer.group) || (isObject(offer.categoryTeam) ? tidy(offer.categoryTeam.name) : ''),
-				member: deal.isMemberPrice === true,
-				validFrom: day(offer.campaignStartDate),
+				// "Jfr-pris 90kr/kg." or "Jmfrpris: 31,25/kg".
+				comparePrice: perUnit(
+					withoutStop(offer.dealComparisionPriceEnriched).replace(/^[\p{L}-]+:?\s*(?=\d)/u, '')
+				),
+				category: tidy(offer.category),
+				// The role of the offers the page marks as members' prices.
+				member: Array.isArray(offer.dealRole) && offer.dealRole.includes('MF'),
+				validFrom: day(offer.validityStart),
 				validTo
 			}
 		];
@@ -122,25 +124,25 @@ export function parseOffers(list: unknown): Offer[] {
 	return offers;
 }
 
+// Other units, such as "k02", are Coop's own, and its page shows the price alone.
+const WEIGHED = ['kg', 'hg', 'l', 'liter'];
+
 /**
- * The price as Coop shows it: "139 kr/kg", "3 för 20 kr", "25 % rabatt", or the steps of a deal
- * that gets cheaper the more is bought. Empty when it is written some other way.
+ * The price as Coop shows it: "139 kr/kg", "3 för 20 kr" or "25 % rabatt". Empty when it is
+ * written some other way, so that no wrong price is shown.
  */
-function priceText(deal: Record<string, unknown>): string {
-	if (Array.isArray(deal.steps)) {
-		return deal.steps
-			.filter(isObject)
-			.map((step) => priceText(step))
-			.filter(Boolean)
-			.join(', ');
-	}
-	const value = deal.discountValue;
-	if (typeof value !== 'number') return '';
-	if (deal.isPercentageDiscount === true) return `${kronor(value)} % rabatt`;
-	const quantity = typeof deal.quantity === 'number' ? deal.quantity : 1;
-	if (quantity > 1) return `${quantity} för ${kronor(value)} kr`;
-	const unit = tidy(deal.unit);
-	return unit && unit !== 'st' ? `${kronor(value)} kr/${unit}` : `${kronor(value)} kr`;
+function priceText(term: Record<string, unknown>): string {
+	const { termStyle, percentageOff, offerPrice } = term;
+	const quantity = typeof term.quantityOfMeasure === 'number' ? term.quantityOfMeasure : 1;
+	if (termStyle === 'percentageOff' && typeof percentageOff === 'number' && quantity === 1)
+		return `${kronor(percentageOff)} % rabatt`;
+	// "regularPrice" is an offer that Coop does not call a lower price.
+	const priced = termStyle === 'discountPrice' || termStyle === 'regularPrice';
+	if (!priced || typeof offerPrice !== 'number') return '';
+	const price = `${kronor(offerPrice)} kr`;
+	if (quantity > 1) return `${quantity} för ${price}`;
+	const unit = tidy(term.unitOfMeasure);
+	return WEIGHED.includes(unit) ? `${price}/${unit}` : price;
 }
 
 /** "2026-10-26T00:00:00" as "2026-10-26". */

@@ -97,7 +97,7 @@ describe('fetching a chain', () => {
 		expect(await getChain(db, 'coop')).toMatchObject({
 			storeName: 'Stora Coop Exempelby',
 			error: null,
-			offers: 4
+			offers: 5
 		});
 	});
 

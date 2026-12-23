@@ -150,64 +150,59 @@ export const coopSitemap = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns=
 	.map((id) => `<url><loc>https://www.coop.se/butiker-erbjudanden/${id}/</loc></url>`)
 	.join('')}<url><loc>https://www.coop.se/recept/</loc></url></urlset>`;
 
-const coopOffer = (id, title, priceInformation, extra = {}) => ({
-	id,
-	campaignStartDate: '2026-10-26T00:00:00',
-	campaignEndDate: '2026-11-01T23:59:59',
-	categoryTeam: { name: 'Färskt Protein' },
-	priceInformation: { dealType: 'styckpris', unit: 'st', quantity: 1, ...priceInformation },
-	content: { title, brand: 'Exempel', imageUrl: '//bilder.example/1.png' },
-	clusterInteriorOffers: [],
+const coopOffer = (offerId, offerHeading, priceTerm, extra = {}) => ({
+	offerId,
+	offerHeading,
+	brand: 'Exempel',
+	dealRole: ['MP', 'XP'],
+	validityStart: '2026-10-26T00:00:00',
+	validityEnd: '2026-11-01T23:59:59',
+	priceTerm: {
+		termStyle: 'discountPrice',
+		discountType: 'UNIT_DISCOUNT',
+		unitOfMeasure: 'st',
+		quantityOfMeasure: 1,
+		...priceTerm
+	},
+	articles: [{ onlineName: offerHeading, imageURL: 'https://bilder.example/1.png' }],
 	...extra
 });
 
 const coopMince = coopOffer(
-	'1-1',
+	'1',
 	'Nötfärs',
-	{ discountValue: 109, unit: 'kg', isMemberPrice: true },
-	{ content: { title: 'Nötfärs', brand: 'Exempelgården', amountInformation: 'Ca 1 kg.' } }
+	{ unitOfMeasure: 'kg', offerPrice: 109 },
+	{ brand: 'Exempelgården', contentAndTypeEnriched: 'Ca 1 kg.', dealRole: ['FS', 'MF'] }
 );
+const coopTomatoes = coopOffer(
+	'2',
+	'Krossade tomater',
+	{ discountType: 'SET_DISCOUNT', quantityOfMeasure: 3, offerPrice: 20 },
+	{
+		contentAndTypeEnriched: '390-500 g.',
+		dealComparisionPriceEnriched: 'Jfr-pris 13,33-17,09/kg.'
+	}
+);
+const coopSweets = coopOffer('3', 'Lösviktsgodis', { unitOfMeasure: 'kg', offerPrice: 69.9 });
+// Sold one day only, and in a unit that is Coop's own.
+const coopWood = coopOffer(
+	'4',
+	'Ved',
+	{ unitOfMeasure: 'k02', offerPrice: 199 },
+	{ validityStart: '2026-10-28T00:00:00', validityEnd: '2026-10-28T23:59:59' }
+);
+const coopToys = coopOffer('5', 'Leksaker', { termStyle: 'percentageOff', percentageOff: 30 });
 
-/** A store's offers, in groups, as Coop's page gets them: each offer in "Alla" and its own group. */
+const coopCategory = (name, offers) => ({ name, count: offers.length, offers });
+
+/** A store's offers as Coop's page gets them: each in "Alla" and in its departments. */
 export const coopAnswer = {
-	sortingGroups: [
-		{
-			name: 'Alla',
-			id: 'alla',
-			offers: [
-				coopMince,
-				coopOffer(
-					'1-2',
-					'Krossade tomater',
-					{ dealType: 'pris', discountValue: 20, quantity: 3 },
-					{
-						content: {
-							title: 'Krossade tomater',
-							brand: 'Exempel',
-							amountInformation: '390-500 g.',
-							comparativePriceText: '13,33-17,09/kg.'
-						},
-						clusterInteriorOffers: [coopOffer('1-3', 'Krossade tomater med basilika', {})]
-					}
-				),
-				coopOffer(
-					'1-4',
-					'Lösviktsgodis',
-					{ discountValue: 69.9, unit: 'kg' },
-					{
-						content: { title: 'Lösviktsgodis', brand: '.' }
-					}
-				),
-				coopOffer('1-5', 'Ved', {
-					dealType: 'Ladder Deal',
-					steps: [
-						{ discountValue: 199, quantity: 2, unit: 'st', dealType: 'pris' },
-						{ discountValue: 369, quantity: 4, unit: 'st', dealType: 'pris' }
-					]
-				})
-			]
-		},
-		{ name: 'Fågel, fisk & kött', id: 'fagel-fisk-kott', offers: [coopMince] }
+	categories: [
+		coopCategory('Alla', [coopMince, coopTomatoes, coopSweets, coopWood, coopToys]),
+		coopCategory('Fågel, fisk & kött', [coopMince]),
+		coopCategory('Skafferi', [coopTomatoes]),
+		coopCategory('Godis & snacks', [coopTomatoes, coopSweets]),
+		coopCategory('Hem & fritid', [coopWood, coopToys])
 	]
 };
 

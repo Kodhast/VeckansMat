@@ -27,6 +27,10 @@ samma form:
   sidan själv får läses av ett skript som lagts in före sidans egna (#108). Svaret, upp till
   1,5 MB, görs mindre redan i webbläsaren, så att Workern bara läser det appen behöver. Butiker
   från `coop.se/sitemap_pages.xml`, som Cloudflare får spara ett dygn.
+  I december 2026 bytte Coop adress och form på svaret (#254): `categories[]` med "Alla" först
+  och sedan en grupp per avdelning. Medlemspriserna är de vars `dealRole` innehåller `MF`. Det
+  är läst ur sidan, inte dokumenterat av Coop. Ett pris i en form appen inte känner till hoppas
+  över, och likaså ett erbjudande med köpvillkor (`offerRulesText`).
 
 Reglerna:
 
