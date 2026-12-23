@@ -51,7 +51,7 @@ describe('settings', () => {
 		await saveSettings(db, { newDishesPerWeek: 3 });
 		await saveSettings(db, { repeatWeeks: 6, favouriteRepeatWeeks: 1 });
 		await saveSettings(db, { memberPrices: false });
-		await saveSettings(db, { textListAmount: false });
+		await saveSettings(db, { textListColumns: ['amount', 'text'] });
 		expect(await getSettings(db)).toEqual({
 			menuRules: 'Fisk en gång i veckan.',
 			newDishesPerWeek: 3,
@@ -59,7 +59,7 @@ describe('settings', () => {
 			repeatWeeks: 6,
 			favouriteRepeatWeeks: 1,
 			memberPrices: false,
-			textListAmount: false
+			textListColumns: ['amount', 'text']
 		});
 		await saveSettings(db, { memberPrices: true });
 		expect((await getSettings(db)).memberPrices).toBe(true);
@@ -80,16 +80,32 @@ describe('settings', () => {
 			.prepare("INSERT INTO setting (key, value) VALUES ('new_dishes_per_week', 'många')")
 			.run();
 		expect((await getSettings(db)).newDishesPerWeek).toBe(DEFAULT_SETTINGS.newDishesPerWeek);
-		await db.prepare("INSERT INTO setting (key, value) VALUES ('text_list_amount', 'nja')").run();
-		expect((await getSettings(db)).textListAmount).toBe(true);
+	});
+
+	it('for the text list are read without what is unknown, twice or lacks the name', async () => {
+		const store = (value: string) =>
+			db
+				.prepare("INSERT OR REPLACE INTO setting (key, value) VALUES ('text_list_columns', ?)")
+				.bind(value)
+				.run();
+		await store('amount,weight,text,amount');
+		expect((await getSettings(db)).textListColumns).toEqual(['amount', 'text']);
+		await store('amount');
+		expect((await getSettings(db)).textListColumns).toEqual(['text', 'amount']);
+		await expect(saveSettings(db, { textListColumns: ['amount'] })).rejects.toThrow(RangeError);
+	});
+
+	it('for the text list keep an amount left out before the columns had an order', async () => {
+		await db.prepare("INSERT INTO setting (key, value) VALUES ('text_list_amount', 'false')").run();
+		expect((await getSettings(db)).textListColumns).toEqual(['text']);
+		await saveSettings(db, { textListColumns: ['text', 'amount'] });
+		expect((await getSettings(db)).textListColumns).toEqual(['text', 'amount']);
 	});
 
 	it('that are on or off are refused as anything else', async () => {
-		await expect(saveSettings(db, { textListAmount: readSwitch('nja') })).rejects.toThrow(
-			RangeError
-		);
-		await saveSettings(db, { textListAmount: readSwitch('false') });
-		expect((await getSettings(db)).textListAmount).toBe(false);
+		await expect(saveSettings(db, { memberPrices: readSwitch('nja') })).rejects.toThrow(RangeError);
+		await saveSettings(db, { memberPrices: readSwitch('false') });
+		expect((await getSettings(db)).memberPrices).toBe(false);
 	});
 
 	it('are read with a favourite waiting at most as long as other dishes', async () => {

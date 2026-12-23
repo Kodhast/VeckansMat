@@ -3,6 +3,10 @@
 Det hushållet märker, en rad per ändring. Versionen höjs i PR:en som gör ändringen
 (se `.claude/skills/release/SKILL.md`).
 
+## 0.32.0
+
+- Under Inställningar → Textlistan står det som ska vara med och det som inte ska vara med i var sin lista. Dra i prickarna för att ändra ordningen, som blir ordningen i texten ni skickar (#264).
+
 ## 0.31.0
 
 - Inköpslistan går att skicka som text, till exempel med sms. "Skicka listan" på Handla öppnar en genomgång där ni ändrar mängder, tar bort och lägger till, och sedan väljer ni app i telefonens delningsruta. Under Inställningar → Textlistan väljer ni om mängden ska vara med (#256).

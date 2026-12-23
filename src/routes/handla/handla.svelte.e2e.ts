@@ -663,20 +663,32 @@ test('one who goes elsewhere while the list is saved is not pulled to the review
 	await saved(page);
 });
 
-test('without the amount in Inställningar only the items are sent', async ({ page }) => {
+test('the list is sent with the columns chosen in Inställningar, in their order', async ({
+	page
+}) => {
 	await open(page, '/installningar');
-	const amount = page.getByRole('switch', { name: 'Mängd' });
-	await amount.click();
-	await expect(amount).not.toBeChecked();
+	await page.getByRole('button', { name: 'Flytta Mängd' }).press('ArrowUp');
+	await saved(page);
 	await review(page);
 	await send(page);
 	await expect.poll(() => sentTexts(page)).toHaveLength(1);
-	const [text] = await sentTexts(page);
-	expect(text.split('\n')).toContain('Blåbär');
-	expect(text).not.toContain('\t');
+	const [ordered] = await sentTexts(page);
+	// An item without an amount keeps the tab, so the names stand in one column.
+	for (const row of ordered.split('\n')) expect(row).toMatch(/^[^\t]*\t[^\t]+$/);
+	expect(ordered.split('\n')).toContain('\tKaffe');
+
 	await open(page, '/installningar');
-	await amount.click();
-	await expect(amount).toBeChecked();
+	await page.getByRole('button', { name: 'Ta bort Mängd' }).click();
+	await saved(page);
+	await open(page, '/handla');
+	await page.getByRole('button', { name: 'Skicka listan' }).click();
+	await send(page);
+	await expect.poll(() => sentTexts(page)).toHaveLength(1);
+	const [names] = await sentTexts(page);
+	expect(names.split('\n')).toContain('Blåbär');
+	expect(names).not.toContain('\t');
+	await open(page, '/installningar');
+	await page.getByRole('button', { name: 'Lägg till Mängd' }).click();
 	await saved(page);
 });
 

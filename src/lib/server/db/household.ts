@@ -3,6 +3,7 @@ import {
 	favouriteWeeks,
 	isValidSetting,
 	readSwitch,
+	readTextColumns,
 	type Settings
 } from '../../household';
 
@@ -60,8 +61,18 @@ const KEYS: Record<keyof Settings, string> = {
 	repeatWeeks: 'repeat_weeks',
 	favouriteRepeatWeeks: 'favourite_repeat_weeks',
 	memberPrices: 'offer_member_prices',
-	textListAmount: 'text_list_amount'
+	textListColumns: 'text_list_columns'
 };
+
+/** Whether the amount was sent, as stored before the columns had an order (#264). */
+const OLD_AMOUNT_KEY = 'text_list_amount';
+
+/** A stored value as the setting's kind, for isValidSetting to judge. */
+function parse(name: keyof Settings, value: string) {
+	if (name === 'textListColumns') return readTextColumns(value);
+	const kind = typeof DEFAULT_SETTINGS[name];
+	return kind === 'number' ? Number(value) : kind === 'boolean' ? readSwitch(value) : value;
+}
 
 /** The household's settings, with the defaults for those never saved. */
 export async function getSettings(db: D1Database): Promise<Settings> {
@@ -70,12 +81,11 @@ export async function getSettings(db: D1Database): Promise<Settings> {
 		.all<{ key: string; value: string }>();
 	const stored = new Map(results.map((row) => [row.key, row.value]));
 	const settings = { ...DEFAULT_SETTINGS };
+	if (stored.get(OLD_AMOUNT_KEY) === 'false') settings.textListColumns = ['text'];
 	for (const [name, key] of Object.entries(KEYS) as [keyof Settings, string][]) {
 		const value = stored.get(key);
 		if (value === undefined) continue;
-		const kind = typeof DEFAULT_SETTINGS[name];
-		const parsed =
-			kind === 'number' ? Number(value) : kind === 'boolean' ? readSwitch(value) : value;
+		const parsed = parse(name, value);
 		// A value the form would not offer is read as never saved.
 		if (isValidSetting(name, parsed)) Object.assign(settings, { [name]: parsed });
 	}

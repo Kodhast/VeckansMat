@@ -98,16 +98,17 @@ export const dishesOf = ({ dishes }: ShoppingItem) =>
 	(dishes.some((dish) => dish.guessed) ? ' · gissat' : '');
 
 /**
- * The list as plain text to send: a row per item, its text and the columns asked for with a tab
- * between. An item without a value keeps its tab when another column follows.
+ * The list as plain text to send: a row per item, with the columns asked for in their order and a
+ * tab between. An item without a value keeps its tab when another column follows.
  */
 export function shoppingText<Column extends string>(
-	items: ({ text: string } & Partial<Record<Column, string | null>>)[],
-	columns: Column[]
+	items: Partial<Record<Column, string | null>>[],
+	columns: readonly Column[]
 ): string {
 	return items
 		.map((item) =>
-			[item.text, ...columns.map((column) => item[column] ?? '')]
+			columns
+				.map((column) => item[column] ?? '')
 				.map(cleanText)
 				.join('\t')
 				.trimEnd()
