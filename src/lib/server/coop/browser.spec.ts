@@ -60,7 +60,9 @@ it('says nothing about the departments left when the store is lost in one tab', 
 	expect(onread.mock.calls.map(([path]: unknown[]) => path)).toEqual([PATHS[1]]);
 	await new Promise((done) => setTimeout(done, 40));
 	expect(onread).toHaveBeenCalledOnce();
-	expect(browser.close).toHaveBeenCalledOnce();
+	// The store is looked for next, in the same browser.
+	expect(browser.disconnect).toHaveBeenCalledOnce();
+	expect(browser.close).not.toHaveBeenCalled();
 });
 
 it('goes on in the browser of the step before, and keeps it for the next', async () => {

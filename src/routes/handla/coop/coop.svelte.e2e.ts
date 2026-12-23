@@ -122,6 +122,7 @@ test('Claude suggests a product for each item, and one is changed', async ({ pag
 
 	// Back in the review, the list is sent with what was chosen, though it was slow to be saved.
 	await page.getByRole('button', { name: 'Klar' }).click();
+	await expect(page.getByText('Sparar …')).toBeVisible();
 	await expect(box).toContainText('Alla varor har artikelnummer');
 	expect(await sentRows(page)).toEqual(
 		expect.arrayContaining([
@@ -130,7 +131,17 @@ test('Claude suggests a product for each item, and one is changed', async ({ pag
 			'2000000000028\tRaketbränsle\t\t4,50 kr'
 		])
 	);
-	await page.goBack();
+
+	// Klar once more leaves without waiting, and only one step back.
+	await box.getByRole('link').click();
+	await page.getByRole('button', { name: 'Byt vara: Raketbränsle' }).click();
+	await sheet(page).getByRole('button', { name: 'Välj' }).click();
+	await page.getByRole('button', { name: 'Klar' }).click();
+	await expect(page.getByText('Sparar …')).toBeVisible();
+	await page.getByRole('button', { name: 'Klar' }).click();
+	await expect(box).toBeVisible();
+	await saved(page);
+	await expect(box).toBeVisible();
 });
 
 test('the choice is remembered to another week, and none is a choice too', async ({ page }) => {

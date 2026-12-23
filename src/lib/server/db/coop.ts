@@ -28,6 +28,17 @@ export function getDelivery(db: D1Database) {
 		.first<CoopDelivery>();
 }
 
+const departmentsOfOther = (db: D1Database, storeId: string) =>
+	db
+		.prepare(
+			'DELETE FROM coop_department WHERE NOT EXISTS (SELECT 1 FROM coop_store WHERE store_id = ?)'
+		)
+		.bind(storeId);
+
+/** Lets go of what was read in the store when the household has got another meanwhile. */
+export const forgetOtherStore = (db: D1Database, storeId: string) =>
+	departmentsOfOther(db, storeId).run();
+
 /**
  * Saves the store. Another store than before has other products, so what was read is let go, and a
  * product from a department that is gone can no longer be seen.
@@ -39,11 +50,7 @@ export async function saveCoopStore(
 	now: Date
 ): Promise<void> {
 	await db.batch([
-		db
-			.prepare(
-				'DELETE FROM coop_department WHERE NOT EXISTS (SELECT 1 FROM coop_store WHERE store_id = ?)'
-			)
-			.bind(store.id),
+		departmentsOfOther(db, store.id),
 		db
 			.prepare(
 				`INSERT OR REPLACE INTO coop_store

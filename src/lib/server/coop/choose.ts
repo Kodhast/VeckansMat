@@ -16,6 +16,7 @@ import {
 } from '../claude/coop-prompt';
 import {
 	departmentTimes,
+	forgetOtherStore,
 	getCoopStore,
 	getDelivery,
 	PRICES_FOR,
@@ -93,8 +94,12 @@ export async function chooseStep(
 	if (unplaced.length) {
 		const rows = unplaced.map(([, row]) => row);
 		const places = await askDepartments(store.departments, rows, ask);
-		if (!places.size) throw new CoopChoiceError('failed');
-		// Items left out of the answer are asked about again in the next step.
+		// Items left out of the answer are asked about again in the next step, but what is left out
+		// also then must not keep the others from being chosen.
+		if (!places.size) {
+			if (unplaced.length === wanted.size) throw new CoopChoiceError('failed');
+			unplaced.forEach((_, i) => places.set(i, []));
+		}
 		await saveDepartments(
 			db,
 			[...places].map(([i, departments]) => ({ item: unplaced[i][0], departments }))
@@ -154,6 +159,7 @@ export async function chooseStep(
 			await saveDepartment(db, e.path, null, now);
 			left--;
 		}
+		await forgetOtherStore(db, store.id);
 		if (!read) throw new CoopError(NO_ANSWER);
 		return { step: 'read', left };
 	}

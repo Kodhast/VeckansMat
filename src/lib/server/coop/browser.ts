@@ -117,7 +117,9 @@ async function visit<T>(
 		visitor = await browser.createBrowserContext();
 		return await work(visitor);
 	} catch (e) {
-		if (e instanceof CoopError || e instanceof StoreLostError) throw e;
+		// The store is looked for next, in the same browser.
+		if (e instanceof StoreLostError) keep = true;
+		if (e instanceof CoopError) throw e;
 		throw new CoopError(NO_ANSWER, { cause: e });
 	} finally {
 		// What fails to close must not hide what went wrong before.

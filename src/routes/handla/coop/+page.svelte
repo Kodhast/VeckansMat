@@ -90,18 +90,22 @@
 	// The review reads the choices, so it is not gone to until they are saved, and not at all when
 	// one was not. Going back once more leaves without waiting.
 	let saving: Promise<boolean>[] = [];
-	let leaving = false;
+	let leaving = $state(false);
 	beforeNavigate(async (navigation) => {
-		if (navigation.willUnload || !saving.length || leaving) return;
+		if (navigation.willUnload || !saving.length) return;
+		if (leaving) {
+			leaving = false;
+			return;
+		}
 		navigation.cancel();
 		leaving = true;
 		const saved = await Promise.all(saving);
-		if (saved.every(Boolean)) {
-			if (navigation.type === 'popstate') history.go(navigation.delta);
-			// eslint-disable-next-line svelte/no-navigation-without-resolve -- a view already resolved
-			else if (navigation.to) await goto(navigation.to.url, { replaceState: true });
-		}
+		if (!leaving) return;
 		leaving = false;
+		if (!saved.every(Boolean)) return;
+		if (navigation.type === 'popstate') history.go(navigation.delta);
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- a view already resolved
+		else if (navigation.to) goto(navigation.to.url, { replaceState: true });
 	});
 
 	async function pick(item: { text: string }, product: CoopProduct | null) {
@@ -149,7 +153,9 @@
 			<a href={resolve('/installningar')}>Till Inställningar, Textlistan</a>
 		</p>
 	{:else}
-		<p class="hint">Tryck på en rad för att byta vara. Valen minns till nästa lista.</p>
+		<p class="hint" role="status">
+			{leaving ? 'Sparar …' : 'Tryck på en rad för att byta vara. Valen minns till nästa lista.'}
+		</p>
 	{/if}
 	{#if progress}
 		<div class="banner progress" role="status">

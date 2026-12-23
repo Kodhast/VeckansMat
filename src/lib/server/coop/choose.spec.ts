@@ -268,9 +268,22 @@ describe('choosing products', () => {
 		const half = answering({ rows: [{ row: 1, departments: [1] }] });
 		await chooseStep(db, shop(), half, WEEK, [onion, bread], NOW);
 		expect((await savedChoices(db, null)).map((c) => c.item)).toEqual(['gul lök']);
-		expect((await chooseStep(db, shop(), claude(), WEEK, [onion, bread], NOW)).step).toBe(
-			'departments'
-		);
+		// Left out once more, it is as one Coop does not have, and the others go on.
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		await chooseStep(db, shop(), none, WEEK, [onion, bread], NOW);
+		expect(await chooseAll([onion, bread], claude())).toEqual(['read', 'pick', 'done']);
+		expect((await choicesOf([bread])).get('bröd')).toMatchObject({ product: null });
+	});
+
+	it('keeps nothing read in a store that was changed meanwhile', async () => {
+		await chooseStep(db, shop(), claude(), WEEK, [onion], NOW);
+		const store = await shop().findStore('12345');
+		const readDepartments: CoopShop['readDepartments'] = async (...args) => {
+			await saveCoopStore(db, '54321', { ...store, id: '900002' }, NOW);
+			await shop().readDepartments(...args);
+		};
+		await chooseStep(db, { ...shop(), readDepartments }, claude(), WEEK, [onion], NOW);
+		expect((await productsOf(db, [LOK])).size).toBe(0);
 	});
 
 	it('says that a price is old after a week, and when the store is another', async () => {
