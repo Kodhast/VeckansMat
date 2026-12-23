@@ -11,7 +11,7 @@ const TIMEOUT_MS = 15_000;
 const CAPTURE = `(() => {
 	const open = XMLHttpRequest.prototype.open;
 	XMLHttpRequest.prototype.open = function (method, url, ...rest) {
-		if (String(url).includes('/dke/offers/sorting-groups/')) {
+		if (/\\/offers\\/api\\/stores\\/\\d+\\/offers/.test(String(url))) {
 			this.addEventListener('load', () => {
 				if (this.status === 200) window.__coopAnswer ??= this.responseText;
 			});

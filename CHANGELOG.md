@@ -7,6 +7,7 @@ Det hushållet märker, en rad per ändring. Versionen höjs i PR:en som gör ä
 
 - Inköpslistan går att skicka som text, till exempel med sms. "Skicka listan" på Handla öppnar en genomgång där ni ändrar mängder, tar bort och lägger till, och sedan väljer ni app i telefonens delningsruta. Under Inställningar → Textlistan väljer ni om mängden ska vara med (#256).
 - Butikernas erbjudanden hämtas på måndagen, när de nya börjar gälla. De hämtades på söndagen (#253).
+- Coops erbjudanden går att hämta igen. Coop hade bytt form på dem (#254).
 
 ## 0.30.1
 
