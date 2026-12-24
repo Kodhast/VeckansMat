@@ -1,12 +1,23 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { goto } from '$app/navigation';
 	import FormHeader from '#lib/FormHeader.svelte';
-	import type { PageProps } from './$types';
+	import { leaveForm } from '#lib/subview.ts';
+	import type { PageProps, SubmitFunction } from './$types';
 
 	let { data, form }: PageProps = $props();
 
 	// After a failed save the form shows what was written, not what is stored.
 	let values = $derived(form?.values ?? data.person ?? { name: '', requirements: '' });
+
+	// Saved or removed, the person is left as by the button in the top bar.
+	const leave: SubmitFunction =
+		() =>
+		async ({ result, update }) => {
+			if (result.type !== 'redirect') return update();
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- the server's address
+			leaveForm(history, () => goto(result.location, { replaceState: true }));
+		};
 
 	// A person is removed for good, so the dialog asks first (android-ui #118).
 	let question: HTMLDialogElement | undefined = $state();
@@ -20,8 +31,8 @@
 	<title>{data.person?.name ?? 'Ny person'} – Veckans mat</title>
 </svelte:head>
 
-<form method="POST" action="?/save" class="form-page" use:enhance>
-	<FormHeader title={data.person?.name ?? 'Ny person'} back="/installningar" />
+<form method="POST" action="?/save" class="form-page" use:enhance={leave}>
+	<FormHeader title={data.person?.name ?? 'Ny person'} back="/installningar" stepBack />
 
 	{#if form?.error}
 		<p class="error" role="alert">{form.error}</p>
@@ -56,7 +67,13 @@
 </form>
 
 {#if data.person}
-	<form bind:this={deleteForm} method="POST" action="?/delete" class="form-page delete" use:enhance>
+	<form
+		bind:this={deleteForm}
+		method="POST"
+		action="?/delete"
+		class="form-page delete"
+		use:enhance={leave}
+	>
 		<button
 			type="button"
 			class="kh-btn kh-btn--destructive-text"

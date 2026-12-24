@@ -18,7 +18,7 @@
 </svelte:head>
 
 <form method="POST" class="form-page" use:enhance>
-	<FormHeader title="Redigera rätt" back="/ratter/{saved.id}" />
+	<FormHeader title="Redigera rätt" back="/ratter/{saved.id}" stepBack />
 
 	{#if form?.error}
 		<p class="error" role="alert">{form.error}</p>

@@ -51,6 +51,95 @@ test('a person is added with what they do not eat, changed and removed', async (
 	await expect(page.locator('a.kh-row', { hasText: 'Kim Test' })).toHaveCount(0);
 });
 
+/** Goes from Handla to Inställningar, so that there is a view to come back to. */
+async function settingsFromHandla(page: Page) {
+	await open(page, '/handla');
+	await fromAccountMenu(page, 'Inställningar');
+	await expect(page).toHaveURL('/installningar');
+}
+
+/** The way out of Inställningar leads to Handla, by the arrow and by the phone's back button. */
+async function leadsToHandla(page: Page) {
+	await expect(page).toHaveURL('/installningar');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Inställningar');
+	await page.getByRole('link', { name: 'Tillbaka' }).click();
+	await expect(page).toHaveURL(/\/handla/);
+	await page.goForward();
+	await expect(page).toHaveURL('/installningar');
+	await page.goBack();
+	await expect(page).toHaveURL(/\/handla/);
+}
+
+test('leaving a person never leads back to them (#268)', async ({ page }) => {
+	const person = (name: string) => page.locator('a.kh-row', { hasText: name });
+	const title = page.getByRole('heading', { level: 1 });
+
+	await settingsFromHandla(page);
+	await page.getByRole('link', { name: 'Lägg till person' }).click();
+	await page.getByRole('textbox', { name: 'Namn' }).fill('Robin');
+	await page.getByRole('button', { name: 'Spara' }).click();
+	await expect(person('Robin')).toBeVisible();
+	await leadsToHandla(page);
+
+	await settingsFromHandla(page);
+	await person('Robin').click();
+	await expect(title).toHaveText('Robin');
+	await page.getByRole('link', { name: 'Avbryt' }).click();
+	await leadsToHandla(page);
+
+	// A save that fails stays on the page, and one tap is still enough to leave it.
+	await settingsFromHandla(page);
+	await person('Robin').click();
+	await page.getByRole('textbox', { name: 'Namn' }).fill('  ');
+	await page.getByRole('button', { name: 'Spara' }).click();
+	await expect(page.getByRole('alert')).toHaveText('Skriv ett namn.');
+	await page.getByRole('link', { name: 'Avbryt' }).click();
+	await leadsToHandla(page);
+
+	// Two quick taps are one step back, not two.
+	await settingsFromHandla(page);
+	await person('Robin').click();
+	await expect(title).toHaveText('Robin');
+	await page.getByRole('link', { name: 'Avbryt' }).evaluate((x: HTMLElement) => {
+		x.click();
+		x.click();
+	});
+	await leadsToHandla(page);
+
+	await settingsFromHandla(page);
+	await person('Robin').click();
+	await page.getByRole('textbox', { name: 'Namn' }).fill('Robin Prov');
+	await page.getByRole('button', { name: 'Spara' }).click();
+	await expect(person('Robin Prov')).toBeVisible();
+	await leadsToHandla(page);
+
+	await settingsFromHandla(page);
+	await person('Robin Prov').click();
+	await page.getByRole('button', { name: 'Radera Robin Prov' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Radera', exact: true }).click();
+	await expect(title).toHaveText('Inställningar');
+	await expect(person('Robin Prov')).toHaveCount(0);
+	await leadsToHandla(page);
+});
+
+test('a person or Inställningar opened by itself leads to Veckan, never out of the app', async ({
+	page
+}) => {
+	const arrow = page.getByRole('link', { name: 'Tillbaka' });
+	await open(page, '/installningar/ny');
+	await page.getByRole('link', { name: 'Avbryt' }).click();
+	await expect(page).toHaveURL('/installningar');
+	await arrow.click();
+	await expect(page).toHaveURL('/');
+
+	await open(page, '/installningar');
+	await page.getByRole('link', { name: 'Lägg till person' }).click();
+	await page.getByRole('link', { name: 'Avbryt' }).click();
+	await expect(page).toHaveURL('/installningar');
+	await arrow.click();
+	await expect(page).toHaveURL('/');
+});
+
 test('the rules for every week are saved as they are changed', async ({ page }) => {
 	await open(page, '/installningar');
 	const rules = page.getByLabel('Skriv som till en person, en regel per rad');

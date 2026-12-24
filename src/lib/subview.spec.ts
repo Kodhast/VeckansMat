@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import { goBack, noteArrival, transitionType } from './subview';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { goBack, leaveForm, noteArrival, transitionType } from './subview';
 
 describe('transitionType', () => {
 	it('slides forward from a main view to Inställningar or Om', () => {
@@ -22,21 +22,58 @@ describe('transitionType', () => {
 });
 
 describe('goBack', () => {
-	it('goes back in the history when the view before was in the app', () => {
-		const back = vi.fn();
-		const home = vi.fn();
-		noteArrival({ url: new URL('http://localhost/') });
+	const back = vi.fn();
+	const home = vi.fn();
+	/** Where the back button leads after these navigations, from a view opened by itself. */
+	const leads = () => {
+		vi.clearAllMocks();
 		goBack({ back }, home);
-		expect(back).toHaveBeenCalledOnce();
-		expect(home).not.toHaveBeenCalled();
+		expect(back.mock.calls.length + home.mock.calls.length).toBe(1);
+		return back.mock.calls.length ? 'back' : 'home';
+	};
+
+	beforeEach(() => {
+		// Ends what an earlier test left half done.
+		noteArrival({ type: 'enter' });
+		vi.clearAllMocks();
+	});
+
+	it('goes back in the history when the view before was in the app', () => {
+		noteArrival({ type: 'link' });
+		expect(leads()).toBe('back');
 	});
 
 	it('goes home when the view was opened by itself', () => {
-		const back = vi.fn();
-		const home = vi.fn();
-		noteArrival(null);
-		goBack({ back }, home);
-		expect(home).toHaveBeenCalledOnce();
-		expect(back).not.toHaveBeenCalled();
+		expect(leads()).toBe('home');
+	});
+
+	it('goes home when home took the place of a view opened by itself', () => {
+		expect(leads()).toBe('home');
+		noteArrival({ type: 'goto' });
+		expect(leads()).toBe('home');
+	});
+
+	it('goes home when back at the view that was opened first', () => {
+		noteArrival({ type: 'link' });
+		noteArrival({ type: 'popstate', delta: -1 });
+		expect(leads()).toBe('home');
+	});
+
+	it('goes back again after forward in the history', () => {
+		noteArrival({ type: 'link' });
+		noteArrival({ type: 'popstate', delta: -1 });
+		noteArrival({ type: 'popstate', delta: 1 });
+		expect(leads()).toBe('back');
+	});
+
+	it('leaves a form once for two quick taps, and again the next time', () => {
+		noteArrival({ type: 'link' });
+		noteArrival({ type: 'link' });
+		leaveForm({ back }, home);
+		leaveForm({ back }, home);
+		expect(back).toHaveBeenCalledOnce();
+		noteArrival({ type: 'popstate', delta: -1 });
+		leaveForm({ back }, home);
+		expect(back).toHaveBeenCalledTimes(2);
 	});
 });
