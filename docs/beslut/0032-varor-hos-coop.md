@@ -15,7 +15,10 @@ avdelningarna.
 - **Avdelningssidorna läses i Cloudflares webbläsare**, som erbjudandena i beslut 0023. Det sidan
   själv får från Coop läses av ett skript som lagts in före sidans egna. Appen använder aldrig
   Coops nyckel eller söksidor. Bilder och typsnitt laddas inte.
-  Webbläsaren lämnas öppen mellan stegen, eftersom gratisnivån startar högst en ny var 20:e sekund.
+  Gratisnivån startar högst en ny webbläsare var 20:e sekund, så nästa steg använder den förra.
+  Går den inte att använda väntar steget in en ny i omkring 25 sekunder (#274). Appen stänger aldrig
+  webbläsaren själv, eftersom ett annat steg kan ha hunnit koppla till den. Cloudflare stänger den
+  efter en minut utan arbete, vilket kan kosta upp till en minut av dygnets tio.
 - **Butiken kommer av postnumret.** Appen skriver det i Coops egen ruta "Var är du?", som visas när
   en vara läggs i en anonym korg. Korgens kakor sparas och ger samma butik vid nästa läsning. De
   hämtas om efter 30 dagar, eller när Coop visar en annan butik. Appen loggar aldrig in, och korgen

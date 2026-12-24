@@ -41,13 +41,11 @@ export interface CoopShop {
 	/**
 	 * Reads the departments' pages as the store shows them, and hands over each when it is read, or
 	 * null when it could not be. Throws a StoreLostError when the cookies no longer give the store.
-	 * With `more` the next step reads others soon.
 	 */
 	readDepartments(
 		store: Pick<CoopStore, 'id' | 'cookies'>,
 		paths: string[],
-		onread: (path: string, products: CoopProduct[] | null) => Promise<void>,
-		more: boolean
+		onread: (path: string, products: CoopProduct[] | null) => Promise<void>
 	): Promise<void>;
 }
 
