@@ -146,6 +146,41 @@ test('a save answered after the person is left stays on Inställningar (#268)', 
 	await leadsToHandla(page);
 });
 
+test('a save answered while the phone’s back is loading goes back once (#268)', async ({
+	page
+}) => {
+	await settingsFromHandla(page);
+	await page.getByRole('link', { name: 'Lägg till person' }).click();
+	await page.getByRole('textbox', { name: 'Namn' }).fill('Alex');
+	const list = Promise.withResolvers<void>();
+	const save = Promise.withResolvers<void>();
+	// The list is read before the person is saved, and both are answered late.
+	await page.route('**/installningar/__data.json*', async (route) => {
+		const response = await route.fetch();
+		await list.promise;
+		await route.fulfill({ response });
+	});
+	await page.route(
+		(url) => url.search === '?/save',
+		async (route) => {
+			await save.promise;
+			await route.continue();
+		}
+	);
+	const sent = page.waitForRequest((request) => request.method() === 'POST');
+	await page.getByRole('button', { name: 'Spara' }).click();
+	await sent;
+	const loading = page.waitForRequest('**/installningar/__data.json*');
+	await page.evaluate(() => history.back());
+	await loading;
+	const answered = page.waitForResponse((response) => response.request().method() === 'POST');
+	save.resolve();
+	await (await answered).finished();
+	list.resolve();
+	await expect(page.locator('a.kh-row', { hasText: 'Alex' })).toBeVisible();
+	await leadsToHandla(page);
+});
+
 test('a person or Inställningar opened by itself leads to Veckan, never out of the app', async ({
 	page
 }) => {

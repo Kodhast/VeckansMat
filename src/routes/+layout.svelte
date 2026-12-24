@@ -21,7 +21,7 @@
 	import favicon from '#lib/assets/favicon.svg';
 	import Icon from '#lib/Icon.svelte';
 	import Snackbar from '#lib/Snackbar.svelte';
-	import { noteArrival, transitionType } from '#lib/subview.ts';
+	import { noteArrival, noteLeaving, transitionType } from '#lib/subview.ts';
 	import { neighbour, swipeNav, type Direction } from '#lib/swipe.ts';
 	import { provideFabRequests } from '#lib/fabMenu.ts';
 	import { swedishToday } from '#lib/weeks.ts';
@@ -100,6 +100,7 @@
 		});
 	});
 
+	beforeNavigate(noteLeaving);
 	// The back arrow, and what leaves a form, go back in the history only when it leads into the app.
 	afterNavigate(noteArrival);
 

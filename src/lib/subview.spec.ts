@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { goBack, leaveForm, noteArrival, transitionType } from './subview';
+import { goBack, leaveForm, noteArrival, noteLeaving, transitionType } from './subview';
 
 describe('transitionType', () => {
 	it('slides forward from a main view to Inställningar or Om', () => {
@@ -75,5 +75,31 @@ describe('goBack', () => {
 		noteArrival({ type: 'popstate', delta: -1 });
 		leaveForm({ back }, home);
 		expect(back).toHaveBeenCalledTimes(2);
+	});
+
+	it('does not leave a form that the phone’s back button is leaving', async () => {
+		noteArrival({ type: 'link' });
+		const { promise, resolve } = Promise.withResolvers<void>();
+		noteLeaving({ type: 'popstate', complete: promise });
+		const underWay = leaveForm({ back }, home);
+		expect(back).not.toHaveBeenCalled();
+		resolve();
+		await underWay;
+	});
+
+	it('leaves the form after a navigation that was cancelled', async () => {
+		noteArrival({ type: 'link' });
+		noteLeaving({ type: 'link', complete: Promise.reject(new Error('cancelled')) });
+		await leaveForm({ back }, home);
+		leaveForm({ back }, home);
+		expect(back).toHaveBeenCalledOnce();
+	});
+
+	it('counts a link after a home that was cancelled as a step', () => {
+		expect(leads()).toBe('home');
+		noteLeaving({ type: 'goto', complete: Promise.reject(new Error('cancelled')) });
+		noteLeaving({ type: 'link', complete: Promise.resolve() });
+		noteArrival({ type: 'link' });
+		expect(leads()).toBe('back');
 	});
 });

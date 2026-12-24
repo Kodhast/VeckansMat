@@ -11,14 +11,19 @@
 	let values = $derived(form?.values ?? data.person ?? { name: '', requirements: '' });
 
 	// Saved or removed, the person is left as by the button in the top bar. When the view was left
-	// before the answer came, only the list there is loaded again.
+	// before the answer came, only what is shown instead is loaded again.
 	const leave: SubmitFunction =
 		({ formElement }) =>
 		async ({ result, update }) => {
 			if (result.type !== 'redirect') return update();
-			if (!formElement.isConnected) return invalidateAll();
-			// eslint-disable-next-line svelte/no-navigation-without-resolve -- the server's address
-			leaveForm(history, () => goto(result.location, { replaceState: true }));
+			if (formElement.isConnected) {
+				// eslint-disable-next-line svelte/no-navigation-without-resolve -- the server's address
+				const home = () => goto(result.location, { replaceState: true });
+				const underWay = leaveForm(history, home);
+				if (!underWay) return;
+				await underWay;
+			}
+			return invalidateAll();
 		};
 
 	// A person is removed for good, so the dialog asks first (android-ui #118).
