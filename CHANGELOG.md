@@ -3,10 +3,13 @@
 Det hushållet märker, en rad per ändring. Versionen höjs i PR:en som gör ändringen
 (se `.claude/skills/release/SKILL.md`).
 
+## 0.33.2
+
+- Krysset på en persons sida under Inställningar leder tillbaka dit ni kom ifrån. Förut gick kryss och tillbakapil runt mellan samma två sidor. Detsamma gäller efter Spara och Radera, och krysset i Redigera rätt (#268).
+
 ## 0.33.1
 
 - Appen är byggd med nyare delar, som täpper till kända säkerhetshål. Coops varor och erbjudanden hämtas som förut (Kodhast/claude-android#124).
-- Krysset på en persons sida under Inställningar leder tillbaka dit ni kom ifrån. Förut gick kryss och tillbakapil runt mellan samma två sidor. Detsamma gäller efter Spara och Radera, och krysset i Redigera rätt (#268).
 
 ## 0.33.0
 
