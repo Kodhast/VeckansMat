@@ -18,20 +18,13 @@ export function transitionType(from?: string, to?: string): TransitionType | nul
 // reload) has none, also after another view of the app has taken its place.
 let stepsBack = 0;
 let replacing = false;
-// The navigation away from the view that is under way, by any button or the phone's own back.
+// From when a form goes back until the next view is there.
 let leaving: Promise<void> | undefined;
 let arrived = () => {};
 
-/** Keeps track of the navigation under way, before every navigation. */
-export function noteLeaving({ type, complete }: { type: string; complete: Promise<void> }) {
-	// A `home` that was cancelled is not what a link then leads to.
+/** Before every navigation: a `home` that was cancelled is not what a link then leads to. */
+export function noteLeaving({ type }: { type: string }) {
 	if (type === 'link') replacing = false;
-	const settled = complete
-		.catch(() => {})
-		.then(() => {
-			if (leaving === settled) leaving = undefined;
-		});
-	leaving = settled;
 }
 
 /** Keeps count of the steps, after every navigation. */
@@ -52,12 +45,16 @@ export function goBack(history: Pick<History, 'back'>, home: () => unknown) {
 }
 
 /**
- * Leaves a form as the back button does, unless it is being left already: then it answers the
- * navigation under way, and does not go back again.
+ * Leaves a form as the back button does, unless it is being left already, by a quick second tap or
+ * by the navigation `underWay`: then it answers when that is over, and does not go back again.
  */
-export function leaveForm(history: Pick<History, 'back'>, home: () => unknown) {
+export function leaveForm(
+	history: Pick<History, 'back'>,
+	home: () => unknown,
+	underWay: Promise<void> | null
+) {
+	if (underWay) return underWay.catch(() => {});
 	if (leaving) return leaving;
-	// Until the browser has started going back, which it does a moment later.
 	leaving = new Promise((resolve) => (arrived = resolve));
 	goBack(history, home);
 }

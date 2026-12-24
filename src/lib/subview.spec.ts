@@ -69,36 +69,27 @@ describe('goBack', () => {
 	it('leaves a form once for two quick taps, and again the next time', () => {
 		noteArrival({ type: 'link' });
 		noteArrival({ type: 'link' });
-		leaveForm({ back }, home);
-		leaveForm({ back }, home);
+		leaveForm({ back }, home, null);
+		leaveForm({ back }, home, null);
 		expect(back).toHaveBeenCalledOnce();
 		noteArrival({ type: 'popstate', delta: -1 });
-		leaveForm({ back }, home);
+		leaveForm({ back }, home, null);
 		expect(back).toHaveBeenCalledTimes(2);
 	});
 
-	it('does not leave a form that the phone’s back button is leaving', async () => {
+	it('does not leave a form that another navigation is leaving', async () => {
 		noteArrival({ type: 'link' });
-		const { promise, resolve } = Promise.withResolvers<void>();
-		noteLeaving({ type: 'popstate', complete: promise });
-		const underWay = leaveForm({ back }, home);
+		await leaveForm({ back }, home, Promise.resolve());
+		await leaveForm({ back }, home, Promise.reject(new Error('aborted')));
 		expect(back).not.toHaveBeenCalled();
-		resolve();
-		await underWay;
-	});
-
-	it('leaves the form after a navigation that was cancelled', async () => {
-		noteArrival({ type: 'link' });
-		noteLeaving({ type: 'link', complete: Promise.reject(new Error('cancelled')) });
-		await leaveForm({ back }, home);
-		leaveForm({ back }, home);
+		leaveForm({ back }, home, null);
 		expect(back).toHaveBeenCalledOnce();
 	});
 
 	it('counts a link after a home that was cancelled as a step', () => {
 		expect(leads()).toBe('home');
-		noteLeaving({ type: 'goto', complete: Promise.reject(new Error('cancelled')) });
-		noteLeaving({ type: 'link', complete: Promise.resolve() });
+		noteLeaving({ type: 'goto' });
+		noteLeaving({ type: 'link' });
 		noteArrival({ type: 'link' });
 		expect(leads()).toBe('back');
 	});

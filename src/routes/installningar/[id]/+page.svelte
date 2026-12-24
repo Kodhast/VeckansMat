@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { goto, invalidateAll } from '$app/navigation';
+	import { navigating } from '$app/state';
 	import FormHeader from '#lib/FormHeader.svelte';
 	import { leaveForm } from '#lib/subview.ts';
 	import type { PageProps, SubmitFunction } from './$types';
@@ -19,7 +20,7 @@
 			if (formElement.isConnected) {
 				// eslint-disable-next-line svelte/no-navigation-without-resolve -- the server's address
 				const home = () => goto(result.location, { replaceState: true });
-				const underWay = leaveForm(history, home);
+				const underWay = leaveForm(history, home, navigating.complete);
 				if (!underWay) return;
 				await underWay;
 			}
