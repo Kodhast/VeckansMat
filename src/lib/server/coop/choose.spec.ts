@@ -197,11 +197,8 @@ describe('choosing products', () => {
 		const half: CoopShop = {
 			...shop(),
 			readDepartments: (store, paths, onread) =>
-				shop().readDepartments(
-					store,
-					paths,
-					(path, products) => onread(path, path === BROD ? null : products),
-					false
+				shop().readDepartments(store, paths, (path, products) =>
+					onread(path, path === BROD ? null : products)
 				)
 		};
 		const ask = claude();
@@ -336,12 +333,7 @@ describe('the departments read', () => {
 		const store = await shop().findStore('12345');
 		await saveCoopStore(db, '12345', store, NOW);
 		await saveDepartment(db, LOK, [], NOW);
-		await shop().readDepartments(
-			store,
-			[LOK],
-			(path, p) => saveDepartment(db, path, p, NOW),
-			false
-		);
+		await shop().readDepartments(store, [LOK], (path, p) => saveDepartment(db, path, p, NOW));
 		await saveCoopStore(db, '12346', store, NOW);
 		expect((await productsOf(db, [LOK])).get(LOK)).toHaveLength(2);
 		await saveCoopStore(db, '54321', { ...store, id: '900002' }, NOW);

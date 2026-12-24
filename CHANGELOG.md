@@ -5,6 +5,7 @@ Det hushållet märker, en rad per ändring. Versionen höjs i PR:en som gör ä
 
 ## 0.33.2
 
+- Varor hos Coop stannar inte längre efter de första avdelningarna. Får appen ingen ny webbläsare väntar den in en, och är dagens läsning slut står det så (#274).
 - Krysset på en persons sida under Inställningar leder tillbaka dit ni kom ifrån. Förut gick kryss och tillbakapil runt mellan samma två sidor. Detsamma gäller efter Spara och Radera, och krysset i Redigera rätt (#268).
 
 ## 0.33.1

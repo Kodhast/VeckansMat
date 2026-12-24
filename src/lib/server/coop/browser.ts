@@ -1,7 +1,7 @@
 // Opens coop.se's shop in Cloudflare's Browser Rendering, as a visitor's browser would, and reads
 // what the pages ask Coop for. Tried by hand; the tests use the made-up shop in shop.ts.
 // See docs/beslut/0032-varor-hos-coop.md.
-import type { Browser, BrowserContext, Page } from '@cloudflare/puppeteer';
+import type { Browser, BrowserContext, Page, PuppeteerWorkers } from '@cloudflare/puppeteer';
 import type { CoopProduct } from '../../coop';
 import {
 	BAD_FORMAT,
@@ -21,6 +21,11 @@ import {
 const TIMEOUT_MS = 15_000;
 /** Asked on a timer, as a tab that lies behind another draws nothing to be asked at. */
 const WAIT = { timeout: TIMEOUT_MS, polling: 100 };
+/** How long a step waits for a browser, and how often it asks. A new one is given in 20 seconds. */
+const WAIT_FOR_BROWSER_MS = 25_000;
+const POLL_MS = 4_000;
+const CONNECT_MS = 5_000;
+const DAY_SPENT = 'Dagens läsning av Coop är slut. Försök igen i morgon.';
 /** Two pages at a time, as a person with two tabs. */
 const TABS = 2;
 /** Any department's page can ask for the postcode; this one is small and always there. */
@@ -80,51 +85,100 @@ async function newPage(visitor: BrowserContext): Promise<Page> {
 	return page;
 }
 
+/** Whether another step or the offers have a page open in the browser. */
+const isBusy = (browser: Browser) =>
+	browser.targets().some((target) => target.type() === 'page' && target.url() !== 'about:blank');
+
+/** The browser of a session, or an error when it does not answer soon. */
+async function connect(puppeteer: PuppeteerWorkers, binding: BrowserRun, sessionId: string) {
+	const connecting = puppeteer.connect(binding, sessionId);
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const late = new Promise<never>((_, reject) => {
+		timer = setTimeout(() => {
+			// One that answers after all is let go.
+			connecting.then((browser) => browser.disconnect()).catch(() => {});
+			reject(new Error('The browser did not answer in time'));
+		}, CONNECT_MS);
+	});
+	try {
+		return await Promise.race([connecting, late]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+/** A browser an earlier step left open, or null when none is to be had. */
+async function openedBefore(
+	puppeteer: PuppeteerWorkers,
+	binding: BrowserRun
+): Promise<Browser | null> {
+	const sessions = await puppeteer.sessions(binding).catch(() => []);
+	for (const { sessionId } of sessions) {
+		// Every one is tried: Cloudflare can list one as connected although its step has let it go.
+		try {
+			const browser = await connect(puppeteer, binding, sessionId);
+			if (!isBusy(browser)) return browser;
+			await browser.disconnect();
+		} catch (e) {
+			console.warn('A browser left open could not be used', e);
+		}
+	}
+	return null;
+}
+
 /**
  * A browser an earlier step left open, or a new one. The free plan starts one in 20 seconds at
- * most, and the steps follow each other sooner than that.
+ * most, and the steps follow each other sooner than that, so a refused start is waited out.
  */
 async function openBrowser(binding: BrowserRun): Promise<Browser> {
 	// Loaded only when Coop is read, so every other request skips it.
 	const { default: puppeteer } = await import('@cloudflare/puppeteer');
-	try {
-		const free = (await puppeteer.sessions(binding)).find((session) => !session.connectionId);
-		if (free) return await puppeteer.connect(binding, free.sessionId);
-	} catch {
-		// It closed meanwhile, or another step was first.
+	const started = Date.now();
+	for (;;) {
+		const before = await openedBefore(puppeteer, binding);
+		const waited = Date.now() - started;
+		if (before) {
+			console.log(`Coop is read in the browser left open, after ${waited} ms`);
+			return before;
+		}
+		try {
+			const browser = await puppeteer.launch(binding);
+			console.log(`Coop is read in a new browser, after ${waited} ms`);
+			return browser;
+		} catch (e) {
+			// Cloudflare's words for the free day's ten minutes being spent.
+			if (/time limit exceeded/i.test(String(e))) throw new CoopError(DAY_SPENT, { cause: e });
+			if (Date.now() - started + POLL_MS > WAIT_FOR_BROWSER_MS)
+				throw new CoopError('Coop går inte att läsa just nu. Försök igen om en stund.', {
+					cause: e
+				});
+			console.warn('No new browser yet', e);
+		}
+		await new Promise((done) => setTimeout(done, POLL_MS));
 	}
-	return puppeteer.launch(binding);
 }
 
 /**
- * Does the work as a visitor of its own, with no cookies from another. The browser is kept for the
- * next step when there is one; if none comes, Cloudflare closes it after a minute.
+ * Does the work as a visitor of its own, with no cookies from another. The browser is left open for
+ * the next step, and never closed here, as another step may have come to it: Cloudflare closes it
+ * when nobody has used it for a minute.
  */
 async function visit<T>(
 	binding: BrowserRun,
-	keep: boolean,
 	work: (visitor: BrowserContext) => Promise<T>
 ): Promise<T> {
-	let browser: Browser;
-	try {
-		browser = await openBrowser(binding);
-	} catch (e) {
-		// The free day's browser time is spent, or too many are open.
-		throw new CoopError('Coop går inte att läsa just nu. Försök igen om en stund.', { cause: e });
-	}
+	const browser = await openBrowser(binding);
 	let visitor: BrowserContext | undefined;
 	try {
 		visitor = await browser.createBrowserContext();
 		return await work(visitor);
 	} catch (e) {
-		// The store is looked for next, in the same browser.
-		if (e instanceof StoreLostError) keep = true;
 		if (e instanceof CoopError) throw e;
 		throw new CoopError(NO_ANSWER, { cause: e });
 	} finally {
 		// What fails to close must not hide what went wrong before.
 		await visitor?.close().catch(() => {});
-		await (keep ? browser.disconnect() : browser.close()).catch(() => {});
+		await browser.disconnect().catch(() => {});
 	}
 }
 
@@ -132,7 +186,7 @@ async function visit<T>(
 export function shopInBrowser(binding: BrowserRun): CoopShop {
 	return {
 		findStore: (postcode) =>
-			visit(binding, true, async (visitor) => {
+			visit(binding, async (visitor) => {
 				const page = await newPage(visitor);
 				let answer: { status: number; text: string };
 				try {
@@ -176,8 +230,8 @@ export function shopInBrowser(binding: BrowserRun): CoopShop {
 				};
 			}),
 
-		readDepartments: (store, paths, onread, more) =>
-			visit(binding, more, async (visitor) => {
+		readDepartments: (store, paths, onread) =>
+			visit(binding, async (visitor) => {
 				const waiting = [...paths];
 				const tab = async () => {
 					const page = await newPage(visitor);

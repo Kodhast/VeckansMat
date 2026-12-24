@@ -141,16 +141,11 @@ export async function chooseStep(
 		if (isOlder(store.foundAt, STORE_FOR, now)) return findAgain();
 		let left = stale.length;
 		try {
-			await shop.readDepartments(
-				store,
-				batch,
-				async (path, products) => {
-					left--;
-					if (products) read++;
-					await saveDepartment(db, path, products, now);
-				},
-				stale.length > batch.length
-			);
+			await shop.readDepartments(store, batch, async (path, products) => {
+				left--;
+				if (products) read++;
+				await saveDepartment(db, path, products, now);
+			});
 		} catch (e) {
 			if (!(e instanceof StoreLostError)) throw e;
 			if (isOlder(store.foundAt, RETRY_AFTER, now)) return findAgain();
