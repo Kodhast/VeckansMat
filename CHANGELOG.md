@@ -3,6 +3,10 @@
 Det hushållet märker, en rad per ändring. Versionen höjs i PR:en som gör ändringen
 (se `.claude/skills/release/SKILL.md`).
 
+## 0.33.1
+
+- Appen är byggd med nyare delar, som täpper till kända säkerhetshål. Coops varor och erbjudanden hämtas som förut (Kodhast/claude-android#124).
+
 ## 0.33.0
 
 - Textlistan kan ha artikelnummer och pris från Coop. Lägg till dem under Inställningar → Textlistan och skriv in ert postnummer. I "Gå igenom listan" föreslår Claude sedan en vara hos Coop för varje rad. Det osäkra står först, varje vara har bild och länk till Coop, och valet minns till nästa lista (#266).
