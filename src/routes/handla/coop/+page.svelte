@@ -158,7 +158,7 @@
 		</p>
 	{/if}
 	{#if progress}
-		<div class="banner progress" role="status">
+		<div class="banner" role="status">
 			<kh-dots bouncing></kh-dots>
 			<span>{progress}</span>
 		</div>
@@ -305,7 +305,6 @@
 		font-weight: 600;
 	}
 
-	.progress,
 	.failed {
 		display: flex;
 		align-items: center;

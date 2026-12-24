@@ -117,6 +117,13 @@ h2:not(:has(> button), .kh-dialog__title, .kh-sheet__title)::before {
 	line-height: 1.25rem;
 }
 
+/* One that says what is being waited for. */
+.banner:has(> kh-dots) {
+	display: flex;
+	align-items: center;
+	gap: var(--kh-space-m);
+}
+
 /* Read out by a screen reader, but not shown. */
 .visually-hidden {
 	position: absolute;

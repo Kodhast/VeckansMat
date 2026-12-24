@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { answering, failing, message, reason } from '../../../../test/claude';
 import { useTestDb } from '../../../../test/d1';
 import { siteFetch } from '../../../../test/offer-sites.mjs';
-import { groupOf, itemKey, type ChooseStep } from '../../coop';
-import type { Ask } from '../claude/claude';
+import { groupOf, itemKey, type ChooseStep, type CoopProduct } from '../../coop';
+import { ClaudeLimitError, type Ask } from '../claude/claude';
 import type { Wanted } from '../claude/coop-prompt';
 import {
 	chooseByHand,
@@ -15,7 +15,7 @@ import {
 	savedChoices,
 	saveDepartment
 } from '../db/coop';
-import { askProducts, chooseStep, doubt } from './choose';
+import { askProducts, chooseStep, doubt, lookAtCoop } from './choose';
 import { CoopError, StoreLostError, type CoopShop } from './pages';
 import { madeUpShop } from './shop';
 
@@ -33,6 +33,16 @@ const shop = () => madeUpShop(siteFetch() as typeof fetch);
 
 const onion: Wanted = { text: 'Gul lök', amount: '2 st' };
 const bread: Wanted = { text: 'Bröd', amount: null };
+
+const productsNamed = (...names: string[]): CoopProduct[] =>
+	names.map((name, i) => ({
+		ean: `200000000000${i}`,
+		name,
+		brand: '',
+		size: '',
+		price: '20 kr',
+		image: null
+	}));
 
 /** Claude, which finds onions first on the shelf of onions and is unsure of the bread. */
 const claude = () =>
@@ -324,6 +334,98 @@ describe('choosing products', () => {
 	});
 });
 
+describe('looking at Coop for what is searched for', () => {
+	const FILE = '/varor/fisk/file';
+	const FOUND = new Date('2026-10-26T08:00:00Z');
+	beforeEach(async () => saveCoopStore(db, '12345', await shop().findStore('12345'), FOUND));
+
+	/** Claude, which says that it is in the departments of these numbers. */
+	const placing = (...departments: number[]) => answering({ rows: [{ row: 1, departments }] });
+	const named = async (...words: string[]) =>
+		(await findProducts(db, '', words, 30)).map((p) => p.name);
+
+	it('reads the departments Claude says, but none read this week', async () => {
+		await saveDepartment(db, LOK, [], NOW);
+		const pages = siteFetch();
+		const look = (now: Date) =>
+			lookAtCoop(db, madeUpShop(pages as typeof fetch), placing(1, 3), 'fryst torskfilé', now);
+		await look(NOW);
+		expect(pages.asked).toEqual([`https://www.coop.se/handla${FILE}`]);
+		expect(await named('torskfilé')).toEqual(['Torskfilé']);
+		await look(later(1));
+		expect(pages.asked).toHaveLength(1);
+	});
+
+	it('reads nothing when Coop has no such department', async () => {
+		const pages = siteFetch();
+		await lookAtCoop(db, madeUpShop(pages as typeof fetch), placing(), 'raketbränsle', NOW);
+		expect(pages.asked).toEqual([]);
+	});
+
+	it('finds a lost store again, and then reads', async () => {
+		let isLost = true;
+		const from: CoopShop = {
+			...shop(),
+			findStore: vi.fn(shop().findStore),
+			readDepartments: async (...args) => {
+				if (isLost) {
+					isLost = false;
+					throw new StoreLostError(FILE);
+				}
+				return shop().readDepartments(...args);
+			}
+		};
+		await lookAtCoop(db, from, placing(3), 'torskfilé', NOW);
+		expect(from.findStore).toHaveBeenCalledOnce();
+		expect(await named('torskfilé')).toEqual(['Torskfilé']);
+	});
+
+	it('says why when Coop or Claude does not answer', async () => {
+		const silent = madeUpShop(
+			siteFetch((url: string) =>
+				url.endsWith(FILE) ? new Response('Nekad', { status: 403 }) : undefined
+			) as typeof fetch
+		);
+		// Also when another department was read before.
+		await saveDepartment(db, LOK, [], NOW);
+		expect(await lookAtCoop(db, silent, placing(1, 3), 'torskfilé', NOW)).toBe(false);
+		// And when its prices are old, as it may have got the product since.
+		await saveDepartment(db, FILE, [], NOW);
+		expect(await lookAtCoop(db, silent, placing(3), 'torskfilé', later(10))).toBe(false);
+		await saveDepartment(db, LOK, [], NOW);
+		expect(await lookAtCoop(db, shop(), placing(1), 'torskfilé', NOW)).toBe(true);
+		const failed = (error: Error) => reason(lookAtCoop(db, shop(), failing(error), 'lök', NOW));
+		expect(await failed(new Error('nät'))).toBe('failed');
+		expect(await failed(new ClaudeLimitError())).toBe('limit');
+	});
+
+	it('reads the others when one department does not show the store', async () => {
+		await saveCoopStore(db, '12345', await shop().findStore('12345'), NOW);
+		const from: CoopShop = {
+			...shop(),
+			readDepartments: async (store, paths, onread) => {
+				if (paths.includes(LOK)) throw new StoreLostError(LOK);
+				return shop().readDepartments(store, paths, onread);
+			}
+		};
+		expect(await lookAtCoop(db, from, placing(1, 3), 'torskfilé', NOW)).toBe(false);
+		expect(await named('torskfilé')).toEqual(['Torskfilé']);
+	});
+
+	it('does not read a department that is gone when the store is found again', async () => {
+		const pages = siteFetch();
+		const from: CoopShop = {
+			...madeUpShop(pages as typeof fetch),
+			findStore: async () => {
+				const store = await shop().findStore('12345');
+				return { ...store, departments: store.departments.filter((d) => d.path !== FILE) };
+			}
+		};
+		expect(await lookAtCoop(db, from, placing(1, 3), 'torskfilé', later(60))).toBe(true);
+		expect(pages.asked).toEqual([`https://www.coop.se/handla${LOK}`]);
+	});
+});
+
 it('needs a store first', async () => {
 	await expect(chooseStep(db, shop(), claude(), WEEK, [onion], NOW)).rejects.toThrow('postnummer');
 });
@@ -338,6 +440,19 @@ describe('the departments read', () => {
 		expect((await productsOf(db, [LOK])).get(LOK)).toHaveLength(2);
 		await saveCoopStore(db, '54321', { ...store, id: '900002' }, NOW);
 		expect((await productsOf(db, [LOK])).size).toBe(0);
+	});
+
+	it('are searched by the words in any order, and also inside a word', async () => {
+		await saveDepartment(
+			db,
+			LOK,
+			productsNamed('Mellanmjölk Laktosfri', 'Laktosfri Mellanmjölkdryck', 'Mellanmjölk'),
+			NOW
+		);
+		expect((await findProducts(db, '', ['laktosfri', 'mjölk'], 30)).map((p) => p.name)).toEqual([
+			'Mellanmjölk Laktosfri',
+			'Laktosfri Mellanmjölkdryck'
+		]);
 	});
 
 	it('are searched by every word, and without words by where the item belongs', async () => {
@@ -355,14 +470,7 @@ describe('the departments read', () => {
 describe("Claude's answer about products", () => {
 	const shelf = {
 		department: 'Bröd',
-		products: ['Rågbröd', 'Formfranska'].map((name, i) => ({
-			ean: `200000000000${i}`,
-			name,
-			brand: '',
-			size: '',
-			price: '20 kr',
-			image: null
-		}))
+		products: productsNamed('Rågbröd', 'Formfranska')
 	};
 	const row = (extra: object) => ({ row: 1, product: 1, sure: true, reason: '', ...extra });
 

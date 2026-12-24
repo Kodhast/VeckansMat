@@ -166,6 +166,107 @@ test('the choice is remembered to another week, and none is a choice too', async
 	);
 });
 
+test('what the app has not read is looked for at Coop', async ({ page }) => {
+	await review(page);
+	await add(page, 'Fisk till fredag');
+	await page.getByRole('link', { name: /varor.* hos Coop/ }).click();
+	const row = page.getByRole('button', { name: 'Byt vara: Fisk till fredag' });
+	const box = sheet(page).getByRole('searchbox');
+	const look = sheet(page).getByRole('button', { name: 'Leta hos Coop' });
+	await expect(section(page, 'Hittades inte')).toContainText('Fisk till fredag');
+
+	// Every look takes a while, and is counted.
+	let looks = 0;
+	await page.route('**/handla/coop/varor', async (route) => {
+		looks++;
+		await new Promise((done) => setTimeout(done, 700));
+		await route.continue();
+	});
+
+	// Closed while it looks, the sheet is as new the next time.
+	await row.click();
+	await expect(look).toHaveCount(0);
+	await box.fill('raketbränsle');
+	await expect(sheet(page)).toContainText('Inget bland varorna appen har hämtat.');
+	expect(looks).toBe(0);
+	await look.click();
+	await expect(sheet(page)).toContainText('Letar hos Coop …');
+	await page.keyboard.press('Escape');
+	await expect(sheet(page)).toHaveCount(0);
+	await row.click();
+	await expect(box).toHaveValue('');
+	await expect(sheet(page)).not.toContainText('Letar hos Coop');
+
+	// Another search meanwhile: only the latest answer is shown.
+	await box.fill('raketbränsle');
+	const late = page.waitForResponse(
+		(response) => response.request().method() === 'POST' && /coop.varor$/.test(response.url())
+	);
+	await look.click();
+	await box.fill('röd');
+	await expect(sheet(page).getByRole('radio', { name: /Röd lök/ })).toBeVisible();
+	await (await late).finished();
+	await expect(sheet(page).getByRole('radio', { name: /Röd lök/ })).toBeVisible();
+	await expect(look).toBeVisible();
+	expect(looks).toBe(2);
+
+	// Enter in an emptied field looks for nothing, but still searches.
+	await box.fill('');
+	await box.press('Enter');
+	await expect(sheet(page)).toContainText('Inga förslag');
+
+	// Enter looks too, and twice is once. The hits for the words before are gone meanwhile.
+	await box.fill('röd');
+	await expect(sheet(page).getByRole('radio', { name: /Röd lök/ })).toBeVisible();
+	await box.fill('raketbränsle');
+	await box.press('Enter');
+	await expect(sheet(page)).toContainText('Letar hos Coop …');
+	await expect(sheet(page).getByRole('radio', { name: /Röd lök/ })).toHaveCount(0);
+	await box.press('Enter');
+	await expect(sheet(page)).toContainText('Coop har inget som heter så.');
+	await box.press('Enter');
+	await expect(look).toHaveCount(0);
+	expect(looks).toBe(3);
+
+	await box.fill('filé');
+	await expect(sheet(page)).toContainText('Inget bland varorna appen har hämtat.');
+	await look.click();
+	await sheet(page).getByRole('radio', { name: 'Torskfilé Exempel · 400 g · 89 kr' }).check();
+	await sheet(page).getByRole('button', { name: 'Välj' }).click();
+	await saved(page);
+	await page.getByRole('button', { name: 'Klar' }).click();
+	expect(await sentRows(page)).toContain('2000000000066\tFisk till fredag\t\t89 kr');
+});
+
+test('what stopped the look at Coop is said in the sheet', async ({ page }) => {
+	await open(page, `/handla/coop?vecka=${WEEK}`);
+	await page.getByRole('button', { name: 'Byt vara: Bröd' }).click();
+	await page.route('**/handla/coop/varor', (route) =>
+		route.fulfill({ status: 502, json: { error: 'Coop svarade inte. Försök igen om en stund.' } })
+	);
+	await sheet(page).getByRole('searchbox').fill('knäcke');
+	await sheet(page).getByRole('button', { name: 'Leta hos Coop' }).click();
+	await expect(sheet(page).getByRole('alert')).toHaveText(
+		'Coop svarade inte. Försök igen om en stund.'
+	);
+	await expect(sheet(page).getByRole('button', { name: 'Leta hos Coop' })).toBeVisible();
+
+	// Also beside what was found before, when only some departments could be read.
+	await page.unroute('**/handla/coop/varor');
+	await page.route('**/handla/coop/varor', async (route) => {
+		const response = await route.fetch();
+		const { products } = await response.json();
+		await route.fulfill({ json: { products, error: 'Coop svarade inte.' } });
+	});
+	await sheet(page).getByRole('searchbox').fill('röd');
+	await expect(sheet(page).getByRole('radio', { name: /Röd lök/ })).toBeVisible();
+	await expect(sheet(page).getByRole('alert')).toHaveCount(0);
+	await sheet(page).getByRole('button', { name: 'Leta hos Coop' }).click();
+	await expect(sheet(page).getByRole('alert')).toHaveText('Coop svarade inte.');
+	await expect(sheet(page).getByRole('radio', { name: /Röd lök/ })).toBeVisible();
+	await expect(sheet(page).getByRole('button', { name: 'Leta hos Coop' })).toBeVisible();
+});
+
 test('the list can be sent although Coop does not answer', async ({ page }) => {
 	await review(page);
 	await add(page, 'Rödlök');
