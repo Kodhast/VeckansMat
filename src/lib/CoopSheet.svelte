@@ -25,8 +25,9 @@
 	let reason = $state('');
 	let query = $state('');
 	let found = $state<CoopProduct[]>([]);
-	let searching = $state(false);
-	let failed = $state(false);
+	/** Searched is among what the app has read, and looked is at Coop too (#276). */
+	let phase = $state<'searching' | 'searched' | 'looking' | 'looked'>('searched');
+	let failed = $state('');
 	/** The product marked; null is none, and undefined nothing yet. */
 	let marked = $state<CoopProduct | null>();
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -51,27 +52,85 @@
 		marked && !found.some((p) => p.ean === marked?.ean) ? [marked, ...found] : found
 	);
 
+	const detail = ({ brand, size }: CoopProduct) =>
+		[brand, size].map((part) => part && `${part} · `).join('');
+
 	function oninput() {
 		clearTimeout(timer);
+		// An answer to the words before is no longer waited for.
+		latest++;
+		phase = 'searching';
+		failed = '';
 		timer = setTimeout(search, 300);
 	}
 
+	/** Searches what the app has read, and says whether the answer is the one shown. */
 	async function search() {
 		clearTimeout(timer);
-		if (!shown) return;
+		if (!shown) return false;
 		const asked = ++latest;
-		searching = true;
-		failed = false;
+		phase = 'searching';
+		failed = '';
 		const query_ = new URLSearchParams({ vara: itemKey(shown.text), q: query.trim() });
 		const answer = await fetch(`${resolve('/handla/coop/varor')}?${query_}`)
 			.then((response) => (response.ok ? (response.json() as Promise<CoopProduct[]>) : null))
 			.catch(() => null);
-		if (asked !== latest) return;
-		searching = false;
-		failed = !answer;
+		if (asked !== latest) return false;
+		phase = 'searched';
+		if (!answer) failed = 'Det gick inte att söka. Försök igen.';
 		found = answer ?? [];
+		return !!answer;
 	}
+
+	/** Lets the app read the departments at Coop where it may be. Only when asked, as it takes of the
+	 * day's browser time. */
+	async function look() {
+		if (!query.trim() || phase === 'looking' || phase === 'looked') return;
+		// Enter may come before the search is done, and its hits are what is shown meanwhile.
+		if (phase === 'searching' && !(await search())) return;
+		const asked = ++latest;
+		phase = 'looking';
+		failed = '';
+		const body = new FormData();
+		body.append('q', query.trim());
+		const answer = await fetch(resolve('/handla/coop/varor'), { method: 'POST', body })
+			.then(
+				(response) =>
+					response.json() as Promise<{ products?: CoopProduct[]; error?: string | null }>
+			)
+			.catch(() => null);
+		if (asked !== latest) return;
+		// What Coop did not answer about is only told when nothing new was found.
+		const isNew = answer?.products?.some((p) => !found.some(({ ean }) => ean === p.ean));
+		if (answer?.products && (isNew || !answer.error)) {
+			phase = 'looked';
+			found = answer.products;
+		} else {
+			phase = 'searched';
+			failed =
+				answer?.error || 'Det gick inte att leta hos Coop. Kontrollera nätet och försök igen.';
+		}
+	}
+
+	function onkeydown(event: KeyboardEvent) {
+		if (event.key !== 'Enter') return;
+		event.preventDefault();
+		look();
+	}
+
+	let status = $derived.by(() => {
+		if (phase === 'searching' || phase === 'looking' || failed || found.length) return '';
+		if (phase === 'looked') return 'Coop har inget som heter så.';
+		return query.trim()
+			? 'Inget bland varorna appen har hämtat.'
+			: 'Inga förslag. Sök på något annat ord.';
+	});
+	let canLook = $derived(phase === 'searched' && !!query.trim());
 </script>
+
+{#snippet lookButton()}
+	<button type="button" class="kh-btn kh-btn--secondary look" onclick={look}>Leta hos Coop</button>
+{/snippet}
 
 <Sheet
 	open={!!item}
@@ -93,19 +152,23 @@
 			placeholder=" "
 			bind:value={query}
 			{oninput}
+			{onkeydown}
 		/>
 		<span class="kh-field__label">Sök bland Coops varor</span>
 		<Icon name="search" />
 	</label>
 	{#if failed}
-		<p class="error-text" role="alert">Det gick inte att söka. Försök igen.</p>
-	{:else if !found.length && !searching}
-		<p class="note" role="status">
-			{query.trim()
-				? 'Inget på de avdelningar hos Coop som appen har läst.'
-				: 'Inga förslag. Sök på något annat ord.'}
-		</p>
+		<p class="error-text" role="alert">{failed}</p>
+	{:else if status}
+		<p class="note" role="status">{status}</p>
 	{/if}
+	{#if phase === 'looking'}
+		<div class="banner looking" role="status">
+			<kh-dots bouncing></kh-dots>
+			<span>Letar hos Coop …</span>
+		</div>
+	{/if}
+	{#if canLook && !found.length}{@render lookButton()}{/if}
 	<ul class="kh-card">
 		{#each listed as product (product.ean)}
 			<li>
@@ -120,9 +183,7 @@
 					<span class="kh-row__text">
 						<span class="kh-row__title">{product.name}</span>
 						<span class="kh-row__subtitle">
-							{#each [product.brand, product.size].filter(Boolean) as part (part)}{part} ·
-							{/each}
-							<b>{product.price}</b>
+							{detail(product)}<b>{product.price}</b>
 						</span>
 					</span>
 				</label>
@@ -144,6 +205,7 @@
 			</label>
 		</li>
 	</ul>
+	{#if canLook && found.length}{@render lookButton()}{/if}
 	<div class="kh-sheet__footer">
 		<button
 			type="button"
@@ -200,6 +262,15 @@
 
 	.kh-row__text {
 		overflow-wrap: anywhere;
+	}
+
+	.look {
+		align-self: flex-start;
+		margin-top: var(--kh-space-m);
+	}
+
+	.looking {
+		margin-top: var(--kh-space-m);
 	}
 
 	b {

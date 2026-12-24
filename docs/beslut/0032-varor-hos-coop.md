@@ -42,7 +42,9 @@ avdelningarna.
 
 - En avdelningssida visar de 48 mest köpta varorna. En ovanligare vara hittas inte, och går då inte
   heller att söka fram i appen. Fler sidor per avdelning går att läsa senare om det behövs.
-- Sökningen i "Byt vara" gäller bara avdelningar som appen har läst.
+- Sökningen i "Byt vara" gäller avdelningar som appen har läst. Knappen "Leta hos Coop" låter Claude
+  välja upp till tre avdelningar efter sökorden och läser dem (#276). Det sker aldrig medan man
+  skriver, eftersom det tar av dygnets webbläsartid.
 - En lista med 30 nya rader tog 75 sekunder och kostade under en cent mot riktiga coop.se. Gratisnivån
   hos Cloudflare ger 10 minuter webbläsartid per dygn, som delas med erbjudandena.
 - Sidorna är odokumenterade och kan ändras utan förvarning. Då säger vyn det, och listan går att

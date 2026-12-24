@@ -27,7 +27,8 @@ import {
 	saveDepartment,
 	saveDepartments,
 	type NewChoice,
-	type SavedChoice
+	type SavedChoice,
+	type SavedStore
 } from '../db/coop';
 import { CoopError, NO_ANSWER, StoreLostError, type CoopShop, type Department } from './pages';
 
@@ -42,6 +43,7 @@ const READ_AT_ONCE = 8;
 const PICK_AT_ONCE = 12;
 const CALLS_AT_ONCE = 3;
 const MAX_DEPARTMENTS = 3;
+const NO_POSTCODE = 'Skriv in ert postnummer under Textlistan först.';
 
 /** Why Claude chose nothing: it failed, or the month's cap is spent. */
 export class CoopChoiceError extends Error {
@@ -62,6 +64,94 @@ export function wantedItems(items: Wanted[]): Map<string, Wanted> {
 	return wanted;
 }
 
+type Times = { readAt: string | null; triedAt: string } | undefined;
+
+const isFresh = (time: Times, now: Date) =>
+	!!time?.readAt && !isOlder(time.readAt, PRICES_FOR, now);
+
+/** Whether a department's page is to be read: its prices are old, or it never was and may be now. */
+function isDue(time: Times, now: Date): boolean {
+	if (!time) return true;
+	return (
+		!isFresh(time, now) && (time.triedAt === time.readAt || isOlder(time.triedAt, RETRY_AFTER, now))
+	);
+}
+
+/**
+ * Reads and saves the departments, and says how many were tried and how many could be read. Null
+ * when the store had to be found again instead, and they are to be asked for anew.
+ */
+async function readFrom(
+	db: D1Database,
+	shop: CoopShop,
+	store: SavedStore,
+	paths: string[],
+	now: Date
+): Promise<{ read: number; tried: number } | null> {
+	let read = 0;
+	let tried = 0;
+	const findAgain = async () => {
+		const found = await shop.findStore(store.postcode);
+		// Another postcode may have been written in meanwhile.
+		if ((await getDelivery(db))?.postcode === store.postcode)
+			await saveCoopStore(db, store.postcode, found, now);
+		return null;
+	};
+	if (isOlder(store.foundAt, STORE_FOR, now)) return findAgain();
+	try {
+		await shop.readDepartments(store, paths, async (path, products) => {
+			tried++;
+			if (products) read++;
+			await saveDepartment(db, path, products, now);
+		});
+	} catch (e) {
+		if (!(e instanceof StoreLostError)) throw e;
+		if (isOlder(store.foundAt, RETRY_AFTER, now)) return findAgain();
+		// The store was just found, so it is the department that does not answer. Finding the store
+		// again and again would spend the day's browser time.
+		await saveDepartment(db, e.path, null, now);
+		tried++;
+	}
+	await forgetOtherStore(db, store.id);
+	return { read, tried };
+}
+
+/**
+ * Reads the departments at Coop where what is searched for most likely is, unless they are read
+ * already. False when one of them could not be read, so that nothing found does not mean that Coop
+ * has none. Throws when there is no store, and as chooseStep() does.
+ */
+export async function lookAtCoop(
+	db: D1Database,
+	shop: CoopShop,
+	ask: Ask,
+	text: string,
+	now = new Date()
+): Promise<boolean> {
+	const store = await getCoopStore(db);
+	if (!store) throw new CoopError(NO_POSTCODE);
+	const places = await askDepartments(store.departments, [{ text, amount: null }], ask);
+	const paths = places.get(0);
+	if (!paths) throw new CoopChoiceError('failed');
+	// Those the store has, which may be another one once it was found again.
+	const look = async () => {
+		const current = await getCoopStore(db);
+		const known = new Set(current?.departments.map((d) => d.path));
+		const times = await departmentTimes(db);
+		return { current, times, there: paths.filter((path) => known.has(path)) };
+	};
+	// Once for every department, as one that stops the reading leaves the others for the next round,
+	// and once to find the store again.
+	for (let round = 0; round <= MAX_DEPARTMENTS; round++) {
+		const { current, times, there } = await look();
+		const due = there.filter((path) => isDue(times.get(path), now));
+		if (!current || !due.length) break;
+		await readFrom(db, shop, current, due, now);
+	}
+	const { times, there } = await look();
+	return there.every((path) => isFresh(times.get(path), now));
+}
+
 /**
  * Takes the next step towards a product for every item, and says which it was. Throws a CoopError
  * when Coop could not be read, and a CoopChoiceError when Claude could not choose.
@@ -76,7 +166,7 @@ export async function chooseStep(
 ): Promise<ChooseStep> {
 	const wanted = wantedItems(items);
 	const store = await getCoopStore(db);
-	if (!store) throw new CoopError('Skriv in ert postnummer under Textlistan först.');
+	if (!store) throw new CoopError(NO_POSTCODE);
 	const saved = new Map((await savedChoices(db, [...wanted.keys()])).map((c) => [c.item, c]));
 
 	// What Claude did not find for another week's list may be there now.
@@ -108,13 +198,7 @@ export async function chooseStep(
 	}
 
 	const times = await departmentTimes(db);
-	const isStale = (path: string) => {
-		if (!known.has(path)) return false;
-		const time = times.get(path);
-		if (!time) return true;
-		const isRead = time.readAt && !isOlder(time.readAt, PRICES_FOR, now);
-		return !isRead && (time.triedAt === time.readAt || isOlder(time.triedAt, RETRY_AFTER, now));
-	};
+	const isStale = (path: string) => known.has(path) && isDue(times.get(path), now);
 	const all = [...saved.values()];
 	const waiting = all.filter((c) => !c.chosenAt);
 	// What is not chosen yet goes before new prices for what is.
@@ -129,34 +213,9 @@ export async function chooseStep(
 	);
 	const isWaited = waiting.some((c) => c.departments.some(isStale));
 	if (stale.length && (isWaited || !unchosen.length)) {
-		const batch = stale.slice(0, READ_AT_ONCE);
-		let read = 0;
-		const findAgain = async (): Promise<ChooseStep> => {
-			const found = await shop.findStore(store.postcode);
-			// Another postcode may have been written in meanwhile.
-			if ((await getDelivery(db))?.postcode === store.postcode)
-				await saveCoopStore(db, store.postcode, found, now);
-			return { step: 'read', left: stale.length };
-		};
-		if (isOlder(store.foundAt, STORE_FOR, now)) return findAgain();
-		let left = stale.length;
-		try {
-			await shop.readDepartments(store, batch, async (path, products) => {
-				left--;
-				if (products) read++;
-				await saveDepartment(db, path, products, now);
-			});
-		} catch (e) {
-			if (!(e instanceof StoreLostError)) throw e;
-			if (isOlder(store.foundAt, RETRY_AFTER, now)) return findAgain();
-			// The store was just found, so it is the department that does not answer. Finding the store
-			// again and again would spend the day's browser time.
-			await saveDepartment(db, e.path, null, now);
-			left--;
-		}
-		await forgetOtherStore(db, store.id);
-		if (!read) throw new CoopError(NO_ANSWER);
-		return { step: 'read', left };
+		const done = await readFrom(db, shop, store, stale.slice(0, READ_AT_ONCE), now);
+		if (done && !done.read) throw new CoopError(NO_ANSWER);
+		return { step: 'read', left: stale.length - (done?.tried ?? 0) };
 	}
 
 	if (unchosen.length) {

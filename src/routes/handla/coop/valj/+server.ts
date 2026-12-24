@@ -1,12 +1,11 @@
 import { json } from '@sveltejs/kit';
 import { env, waitUntil } from 'cloudflare:workers';
 import { askFor } from '#lib/server/claude/claude.ts';
-import { chooseStep, CoopChoiceError } from '#lib/server/coop/choose.ts';
-import { CoopError } from '#lib/server/coop/pages.ts';
+import { chooseStep } from '#lib/server/coop/choose.ts';
 import { coopShop } from '#lib/server/coop/shop.ts';
 import { getShoppingList } from '#lib/server/db/shopping.ts';
 import { weekOf } from '#lib/server/forms.ts';
-import { choicesFor, toChoose } from '../choices.ts';
+import { choicesFor, failure, toChoose } from '../choices.ts';
 import type { RequestHandler } from './$types';
 
 const askCoop = askFor('coop');
@@ -23,20 +22,6 @@ export const POST: RequestHandler = async ({ request }) => {
 		const step = await taken;
 		return json({ ...step, choices: await choicesFor(items, weekStart) });
 	} catch (e) {
-		if (e instanceof CoopChoiceError)
-			return json(
-				{
-					error:
-						e.reason === 'limit'
-							? 'Månadens tak för Claude är nått. Välj varorna själv, eller vänta till nästa månad.'
-							: 'Claude kunde inte välja varor just nu. Försök igen om en stund.'
-				},
-				{ status: 503 }
-			);
-		if (e instanceof CoopError) {
-			console.error('Coop could not be read', e);
-			return json({ error: e.message }, { status: 502 });
-		}
-		throw e;
+		return failure(e);
 	}
 };
