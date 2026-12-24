@@ -122,6 +122,30 @@ test('leaving a person never leads back to them (#268)', async ({ page }) => {
 	await leadsToHandla(page);
 });
 
+test('a save answered after the person is left stays on Inställningar (#268)', async ({ page }) => {
+	await settingsFromHandla(page);
+	await page.getByRole('link', { name: 'Lägg till person' }).click();
+	await page.getByRole('textbox', { name: 'Namn' }).fill('Charlie');
+	const answer = Promise.withResolvers<void>();
+	await page.route(
+		(url) => url.search === '?/save',
+		async (route) => {
+			await answer.promise;
+			await route.continue();
+		}
+	);
+	const sent = page.waitForRequest((request) => request.method() === 'POST');
+	await page.getByRole('button', { name: 'Spara' }).click();
+	await sent;
+	await page.getByRole('link', { name: 'Avbryt' }).click();
+	await expect(page).toHaveURL('/installningar');
+	await expect(page.locator('a.kh-row', { hasText: 'Charlie' })).toHaveCount(0);
+	answer.resolve();
+	// The list shows what was saved, and the view is not left for the one before it.
+	await expect(page.locator('a.kh-row', { hasText: 'Charlie' })).toBeVisible();
+	await leadsToHandla(page);
+});
+
 test('a person or Inställningar opened by itself leads to Veckan, never out of the app', async ({
 	page
 }) => {

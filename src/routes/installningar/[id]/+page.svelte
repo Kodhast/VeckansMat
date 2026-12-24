@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { goto } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
 	import FormHeader from '#lib/FormHeader.svelte';
 	import { leaveForm } from '#lib/subview.ts';
 	import type { PageProps, SubmitFunction } from './$types';
@@ -10,11 +10,13 @@
 	// After a failed save the form shows what was written, not what is stored.
 	let values = $derived(form?.values ?? data.person ?? { name: '', requirements: '' });
 
-	// Saved or removed, the person is left as by the button in the top bar.
+	// Saved or removed, the person is left as by the button in the top bar. When the view was left
+	// before the answer came, only the list there is loaded again.
 	const leave: SubmitFunction =
-		() =>
+		({ formElement }) =>
 		async ({ result, update }) => {
 			if (result.type !== 'redirect') return update();
+			if (!formElement.isConnected) return invalidateAll();
 			// eslint-disable-next-line svelte/no-navigation-without-resolve -- the server's address
 			leaveForm(history, () => goto(result.location, { replaceState: true }));
 		};
