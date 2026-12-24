@@ -21,7 +21,7 @@
 	import favicon from '#lib/assets/favicon.svg';
 	import Icon from '#lib/Icon.svelte';
 	import Snackbar from '#lib/Snackbar.svelte';
-	import { noteArrival, transitionType } from '#lib/subview.ts';
+	import { noteArrival, noteLeaving, transitionType } from '#lib/subview.ts';
 	import { neighbour, swipeNav, type Direction } from '#lib/swipe.ts';
 	import { provideFabRequests } from '#lib/fabMenu.ts';
 	import { swedishToday } from '#lib/weeks.ts';
@@ -100,8 +100,9 @@
 		});
 	});
 
-	// The back arrow of Inställningar and Om goes back in the history only when it leads into the app.
-	afterNavigate(({ from }) => noteArrival(from));
+	beforeNavigate(noteLeaving);
+	// The back arrow, and what leaves a form, go back in the history only when it leads into the app.
+	afterNavigate(noteArrival);
 
 	// A phone keeps the app open for days. When it comes back on another day, the week to show
 	// may have changed, so the page loads again before anything is written to the old one.

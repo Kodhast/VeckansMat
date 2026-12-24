@@ -269,3 +269,19 @@ test('a favourite has a thumb up in Rätter and on its page', async ({ page }) =
 	// Inställningar's tests change how many weeks, so the number is not checked here.
 	await expect(page.getByText(/^Favorit · får komma efter \d+ veck/)).toBeVisible();
 });
+
+test('the cross in Redigera rätt goes back, and not into the form again (#268)', async ({
+	page
+}) => {
+	await open(page, '/ratter');
+	await page
+		.getByRole('link', { name: /Fiskgratäng/ })
+		.first()
+		.click();
+	await page.getByRole('link', { name: 'Redigera' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Redigera rätt');
+	await page.getByRole('link', { name: 'Avbryt' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Fiskgratäng');
+	await page.goBack();
+	await expect(page).toHaveURL('/ratter');
+});

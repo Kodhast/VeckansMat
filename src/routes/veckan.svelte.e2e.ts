@@ -212,6 +212,8 @@ test('who eats is chosen per week, and nothing more is set there', async ({ page
 		await page.locator('a.kh-row', { hasText: name }).click();
 		await page.getByRole('button', { name: `Radera ${name}` }).click();
 		await page.getByRole('dialog').getByRole('button', { name: 'Radera', exact: true }).click();
+		// The person's own page has no rows either, so the list must be there first.
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Inställningar');
 		await expect(page.locator('a.kh-row', { hasText: name })).toHaveCount(0);
 	}
 });
