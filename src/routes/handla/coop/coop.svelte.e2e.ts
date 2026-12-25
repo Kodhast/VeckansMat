@@ -105,6 +105,7 @@ test('Claude suggests a product for each item, and one is changed', async ({ pag
 		.check();
 	await sheet(page).getByRole('button', { name: 'Välj' }).click();
 	await expect(section(page, 'Nya säkra val')).toContainText('Formfranska 700 g · 22,50 kr');
+	await expect(section(page, 'Nya säkra val')).toContainText('2 för 42 kr');
 	await expect(section(page, 'Titta extra på')).toHaveCount(0);
 
 	// One Coop has under another name is searched for.
@@ -232,6 +233,7 @@ test('what the app has not read is looked for at Coop', async ({ page }) => {
 	await expect(sheet(page)).toContainText('Inget bland varorna appen har hämtat.');
 	await look.click();
 	await sheet(page).getByRole('radio', { name: 'Torskfilé Exempel · 400 g · 89 kr' }).check();
+	await expect(sheet(page)).toContainText('Medlemspris 2 för 150 kr');
 	await sheet(page).getByRole('button', { name: 'Välj' }).click();
 	await saved(page);
 	await page.getByRole('button', { name: 'Klar' }).click();
@@ -246,7 +248,8 @@ test('every hit can be scrolled to when there are more than fit', async ({ page 
 		brand: '',
 		size: '500 g',
 		price: '20 kr',
-		image: null
+		image: null,
+		offers: []
 	}));
 	await page.route('**/handla/coop/varor?*', (route) => route.fulfill({ json: products }));
 	await page.getByRole('button', { name: 'Byt vara: Bröd' }).click();

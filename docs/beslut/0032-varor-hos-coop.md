@@ -33,7 +33,10 @@ avdelningarna.
   behåller sitt nummer men hamnar under "Titta extra på".
 - **Priset är per förpackning, eller per kilo för lösvikt**, utan kampanjer. Ingen radsumma: då
   måste appen räkna ut antal förpackningar ur till exempel "2 msk olivolja".
-- **Priser gäller i en vecka.** Därefter säger "Gå igenom listan" att de är gamla, och avdelningen
+- **Erbjudanden visas som en etikett** under priset (#279), och följer inte med i texten som skickas:
+  flerköp beror på antalet och medlemspris på kortet. Kampanjer är gula. Coops fasta mängdpris, som
+  gäller ett år i taget, har bara en ram. En sort som appen inte känner igen visas inte. Medlemspriser visas bara när hushållet räknar med dem.
+- **Priser gäller veckan ut.** Coop byter erbjudanden på måndagar. Därefter säger "Gå igenom listan" att de är gamla, och avdelningen
   läses om när Varor hos Coop öppnas. Listan går att skicka ändå. Samma sak gäller priserna från
   den förra butiken när postnumret ändras.
 - Postnummer, butik och kakor ligger bara i databasen, aldrig i repot.

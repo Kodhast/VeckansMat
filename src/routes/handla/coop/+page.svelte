@@ -5,6 +5,7 @@
 	import { postAction } from '#lib/actions.ts';
 	import BackButton from '#lib/BackButton.svelte';
 	import CoopLink from '#lib/CoopLink.svelte';
+	import CoopOffer from '#lib/CoopOffer.svelte';
 	import CoopPicture from '#lib/CoopPicture.svelte';
 	import CoopSheet from '#lib/CoopSheet.svelte';
 	import {
@@ -195,6 +196,7 @@
 									Välj vara själv
 								{/if}
 							</span>
+							{#if product}<CoopOffer {product} />{/if}
 							{#if choice?.reason}<span class="reason">{choice.reason}</span>{/if}
 						</span>
 					</button>

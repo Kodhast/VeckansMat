@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+	currentOffer,
 	groupOf,
 	postcodeText,
 	productText,
 	productUrl,
 	readPostcode,
 	thumbnail,
-	type CoopChoice
+	type CoopChoice,
+	type CoopOffer
 } from './coop';
 
 const product = {
@@ -15,7 +17,8 @@ const product = {
 	brand: 'Exempel',
 	size: '500 g',
 	price: '24,90 kr',
-	image: null
+	image: null,
+	offers: []
 };
 const choice = (extra: Partial<CoopChoice> = {}): CoopChoice => ({
 	item: 'bröd',
@@ -34,6 +37,34 @@ describe('the headings of Varor hos Coop', () => {
 		expect(groupOf(choice({ product: null }))).toBe('none');
 		expect(groupOf(choice())).toBe('new');
 		expect(groupOf(choice({ isNew: false }))).toBe('same');
+	});
+});
+
+describe('the offer shown', () => {
+	const offer = (text: string, unit: number, extra: Partial<CoopOffer> = {}): CoopOffer => ({
+		text,
+		unit,
+		isMember: false,
+		isStanding: false,
+		from: '2026-12-20T23:00:00Z',
+		to: '2026-12-27T23:00:00Z',
+		...extra
+	});
+	const at = (time: string, ...offers: CoopOffer[]) => currentOffer(offers, new Date(time))?.text;
+
+	it('is the lowest campaign, before a price that always holds', () => {
+		const standing = offer('2 för 28 kr', 14, { isStanding: true });
+		const day = '2026-12-25T12:00:00Z';
+		expect(at(day, standing, offer('20 kr', 20), offer('15 kr', 15))).toBe('15 kr');
+		expect(at(day, standing)).toBe('2 för 28 kr');
+		expect(at(day)).toBeUndefined();
+	});
+
+	it('begins and ends at midnight in Sweden', () => {
+		expect(at('2026-12-20T22:59:59Z', offer('20 kr', 20))).toBeUndefined();
+		expect(at('2026-12-20T23:00:00Z', offer('20 kr', 20))).toBe('20 kr');
+		expect(at('2026-12-27T22:59:59Z', offer('20 kr', 20))).toBe('20 kr');
+		expect(at('2026-12-27T23:00:00Z', offer('20 kr', 20))).toBeUndefined();
 	});
 });
 

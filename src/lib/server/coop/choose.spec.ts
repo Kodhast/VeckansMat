@@ -15,6 +15,7 @@ import {
 	savedChoices,
 	saveDepartment
 } from '../db/coop';
+import { saveSettings } from '../db/household';
 import { askProducts, chooseStep, doubt, lookAtCoop } from './choose';
 import { CoopError, StoreLostError, type CoopShop } from './pages';
 import { madeUpShop } from './shop';
@@ -41,7 +42,8 @@ const productsNamed = (...names: string[]): CoopProduct[] =>
 		brand: '',
 		size: '',
 		price: '20 kr',
-		image: null
+		image: null,
+		offers: []
 	}));
 
 /** Claude, which finds onions first on the shelf of onions and is unsure of the bread. */
@@ -136,7 +138,7 @@ describe('choosing products', () => {
 		});
 	});
 
-	it('reads prices again after a week, and says when a product is gone', async () => {
+	it('reads prices again the week after, and says when a product is gone', async () => {
 		await chooseAll([onion, bread], claude());
 		const pages = siteFetch((url: string) =>
 			url.endsWith(LOK)
@@ -293,11 +295,14 @@ describe('choosing products', () => {
 		expect((await productsOf(db, [LOK])).size).toBe(0);
 	});
 
-	it('says that a price is old after a week, and when the store is another', async () => {
+	it('says that a price is old the week after, and when the store is another', async () => {
 		await chooseAll([onion], claude());
 		const isOld = async (now: Date) => (await getCoopChoices(db, null, WEEK, now))[0].isOld;
 		expect(await isOld(later(6))).toBe(false);
 		expect(await isOld(later(8))).toBe(true);
+		// From midnight in Sweden before Monday, which is 23 the day before in UTC.
+		expect(await isOld(new Date('2026-11-01T22:59:59Z'))).toBe(false);
+		expect(await isOld(new Date('2026-11-01T23:00:00Z'))).toBe(true);
 		const store = await shop().findStore('12345');
 		await saveCoopStore(db, '54321', { ...store, id: '900002' }, NOW);
 		expect(await isOld(NOW)).toBe(true);
@@ -431,6 +436,37 @@ it('needs a store first', async () => {
 });
 
 describe('the departments read', () => {
+	it('keep the offers, also with what is chosen by hand', async () => {
+		const offers = [
+			{
+				text: '2 för 42 kr',
+				unit: 21,
+				isMember: false,
+				isStanding: true,
+				from: '2026-10-04T22:00:00Z',
+				to: 'x'
+			}
+		];
+		const [product] = productsNamed('Formfranska');
+		await saveCoopStore(db, '12345', await shop().findStore('12345'), NOW);
+		await saveDepartment(db, BROD, [{ ...product, offers }], NOW);
+		expect((await productsOf(db, [BROD])).get(BROD)![0].offers).toEqual(offers);
+		expect((await findProducts(db, '', ['formfranska'], 5))[0].offers).toEqual(offers);
+		await chooseByHand(db, WEEK, 'bröd', product.ean, NOW);
+		const chosen = async () => (await choicesOf([bread])).get('bröd')!.product!.offers;
+		expect(await chosen()).toEqual(offers);
+		// A member price is only for a household that counts on them.
+		const member = [{ ...offers[0], isMember: true }];
+		await saveDepartment(db, BROD, [{ ...product, offers: [...offers, ...member] }], NOW);
+		expect(await chosen()).toHaveLength(2);
+		await saveSettings(db, { memberPrices: false });
+		expect(await chosen()).toEqual(offers);
+		expect((await findProducts(db, '', ['formfranska'], 5))[0].offers).toEqual(offers);
+		// Read again, the choice has the offers of now.
+		await saveDepartment(db, BROD, [product], NOW);
+		expect(await chosen()).toEqual([]);
+	});
+
 	it('are let go when the store is another, and kept when it is the same', async () => {
 		const store = await shop().findStore('12345');
 		await saveCoopStore(db, '12345', store, NOW);

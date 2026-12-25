@@ -77,7 +77,8 @@ const product = (name: string, brand: string, size: string, price: string): Coop
 	brand,
 	size,
 	price,
-	image: null
+	image: null,
+	offers: []
 });
 
 export const SHELVES: Shelf[] = [
