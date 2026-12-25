@@ -3,6 +3,10 @@
 Det hushållet märker, en rad per ändring. Versionen höjs i PR:en som gör ändringen
 (se `.claude/skills/release/SKILL.md`).
 
+## 0.33.4
+
+- Alla träffar i Byt vara går att scrolla till. Tidigare klipptes listan när den inte fick plats (#278).
+
 ## 0.33.3
 
 - Byt vara har knappen Leta hos Coop. Hittar sökningen inte det ni menar, till exempel laktosfri mjölk på raden Mjölk, hämtar appen rätt avdelning från Coop (#276).

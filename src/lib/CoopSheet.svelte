@@ -30,6 +30,7 @@
 	let failed = $state('');
 	/** The product marked; null is none, and undefined nothing yet. */
 	let marked = $state<CoopProduct | null>();
+	let field: HTMLInputElement;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	// Only the latest search's answer is shown.
 	let latest = 0;
@@ -90,6 +91,8 @@
 		if (phase === 'searching' && !(await search())) return;
 		const asked = ++latest;
 		phase = 'looking';
+		// The button may lie under a long list, but what is said about the look is above it.
+		field.closest('dialog')?.scrollTo({ top: 0 });
 		failed = '';
 		const body = new FormData();
 		body.append('q', query.trim());
@@ -150,6 +153,7 @@
 			autocomplete="off"
 			enterkeyhint="search"
 			placeholder=" "
+			bind:this={field}
 			bind:value={query}
 			{oninput}
 			{onkeydown}
@@ -224,6 +228,8 @@
 	}
 
 	ul {
+		/* Hiding what overflows its corners lets it shrink, and then the sheet has nothing to scroll. */
+		flex: none;
 		margin: var(--kh-space-m) 0 0;
 		padding: 0;
 		gap: 0;
