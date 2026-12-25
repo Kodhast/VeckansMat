@@ -238,6 +238,41 @@ test('what the app has not read is looked for at Coop', async ({ page }) => {
 	expect(await sentRows(page)).toContain('2000000000066\tFisk till fredag\t\t89 kr');
 });
 
+test('every hit can be scrolled to when there are more than fit', async ({ page }) => {
+	await open(page, `/handla/coop?vecka=${WEEK}`);
+	const products = Array.from({ length: 20 }, (_, i) => ({
+		ean: `20000000001${10 + i}`,
+		name: `Knäckebröd ${i + 1}`,
+		brand: '',
+		size: '500 g',
+		price: '20 kr',
+		image: null
+	}));
+	await page.route('**/handla/coop/varor?*', (route) => route.fulfill({ json: products }));
+	await page.getByRole('button', { name: 'Byt vara: Bröd' }).click();
+	await sheet(page).getByRole('searchbox').fill('knäcke');
+	const last = sheet(page).getByRole('radio', { name: /Knäckebröd 20/ });
+	const look = sheet(page).getByRole('button', { name: 'Leta hos Coop' });
+	await expect(look).toBeVisible();
+	await expect(last).not.toBeInViewport();
+
+	// By the wheel, as Playwright scrolls also what a finger cannot.
+	await sheet(page).getByText('Knäckebröd 1', { exact: true }).hover();
+	await page.mouse.wheel(0, 5000);
+	await expect(last).toBeInViewport();
+	await expect(look).toBeInViewport();
+	await expect(sheet(page).getByRole('button', { name: 'Välj' })).toBeInViewport();
+	await last.check();
+	await expect(last).toBeChecked();
+
+	// What is said about the look is above the list, so the sheet goes back there.
+	await page.route('**/handla/coop/varor', (route) =>
+		route.fulfill({ status: 502, json: { error: 'Coop svarade inte.' } })
+	);
+	await look.click();
+	await expect(sheet(page).getByRole('alert')).toBeInViewport();
+});
+
 test('what stopped the look at Coop is said in the sheet', async ({ page }) => {
 	await open(page, `/handla/coop?vecka=${WEEK}`);
 	await page.getByRole('button', { name: 'Byt vara: Bröd' }).click();
