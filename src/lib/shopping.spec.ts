@@ -85,8 +85,8 @@ describe('the list as text to send', () => {
 		{ text: 'Kaffe', amount: null, number: null }
 	];
 
-	it('is a row per item, with a tab before the amount when there is one', () => {
-		expect(shoppingText(items, ['text', 'amount'])).toBe('Mjölk\t3 l\nBröd\nKaffe');
+	it('is a row per item, with a space before the amount when there is one', () => {
+		expect(shoppingText(items, ['text', 'amount'])).toBe('Mjölk 3 l\nBröd\nKaffe');
 	});
 
 	it('is only the names without other columns', () => {
@@ -94,20 +94,20 @@ describe('the list as text to send', () => {
 		expect(shoppingText([], ['text', 'amount'])).toBe('');
 	});
 
-	it('keeps the tab of an empty column in the middle, and none at the end', () => {
+	it('has one space where a column in the middle is empty, and none at the end', () => {
 		expect(shoppingText(items, ['text', 'amount', 'number'])).toBe(
-			'Mjölk\t3 l\t7300000000001\nBröd\t\t7300000000002\nKaffe'
+			'Mjölk 3 l 7300000000001\nBröd 7300000000002\nKaffe'
 		);
 	});
 
-	it('has the columns in the order asked for, with the tab of an empty first one', () => {
-		expect(shoppingText(items, ['amount', 'text'])).toBe('3 l\tMjölk\n\tBröd\n\tKaffe');
+	it('has the columns in the order asked for, with no space for an empty first one', () => {
+		expect(shoppingText(items, ['amount', 'text'])).toBe('3 l Mjölk\nBröd\nKaffe');
 	});
 
 	it('has no tabs or line breaks from the texts themselves', () => {
 		expect(
 			shoppingText([{ text: 'Ris\tlångkornigt\n', amount: '1\nkg' }], ['text', 'amount'])
-		).toBe('Ris långkornigt\t1 kg');
+		).toBe('Ris långkornigt 1 kg');
 	});
 
 	it('has what is written by hand first, then the sections of the store', () => {

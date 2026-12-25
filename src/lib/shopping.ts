@@ -99,7 +99,7 @@ export const dishesOf = ({ dishes }: ShoppingItem) =>
 
 /**
  * The list as plain text to send: a row per item, with the columns asked for in their order and a
- * tab between. An item without a value keeps its tab when another column follows.
+ * space between. A column without a value is left out, so there are never two spaces in a row.
  */
 export function shoppingText<Column extends string>(
 	items: Partial<Record<Column, string | null>>[],
@@ -108,10 +108,9 @@ export function shoppingText<Column extends string>(
 	return items
 		.map((item) =>
 			columns
-				.map((column) => item[column] ?? '')
-				.map(cleanText)
-				.join('\t')
-				.trimEnd()
+				.map((column) => cleanText(item[column] ?? ''))
+				.filter(Boolean)
+				.join(' ')
 		)
 		.join('\n');
 }

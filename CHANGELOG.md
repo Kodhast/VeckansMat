@@ -3,6 +3,10 @@
 Det hushållet märker, en rad per ändring. Versionen höjs i PR:en som gör ändringen
 (se `.claude/skills/release/SKILL.md`).
 
+## 0.34.2
+
+- Listan som skickas har ett mellanslag mellan vara, mängd, artikelnummer och pris i stället för en tabb (#284).
+
 ## 0.34.1
 
 - Gå igenom listan visar Coops erbjudande under raden, med varan det gäller, så att antalet går att ändra för till exempel "2 för 99 kr" (#282).
