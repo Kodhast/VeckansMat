@@ -56,7 +56,7 @@ test('the columns and the postcode are chosen in Inställningar', async ({ page 
 	await page.getByRole('button', { name: 'Flytta Artikelnummer' }).press('ArrowUp');
 	await page.getByRole('button', { name: 'Lägg till Pris' }).click();
 	await expect(page.getByRole('region', { name: 'Så blir en rad' })).toContainText(
-		'2000000000042\tMjölk\t3 st\t12,95 kr'
+		'2000000000042 Mjölk 3 st 12,95 kr'
 	);
 	await saved(page);
 
@@ -136,9 +136,9 @@ test('Claude suggests a product for each item, and one is changed', async ({ pag
 	await page.getByRole('button', { name: 'Ångra: Bröd' }).click();
 	expect(await sentRows(page)).toEqual(
 		expect.arrayContaining([
-			'2000000000011\tGul lök\t\t14,95 kr/kg',
-			'2000000000059\tBröd\t\t22,50 kr',
-			'2000000000028\tRaketbränsle\t\t4,50 kr'
+			'2000000000011 Gul lök 14,95 kr/kg',
+			'2000000000059 Bröd 22,50 kr',
+			'2000000000028 Raketbränsle 4,50 kr'
 		])
 	);
 
@@ -248,7 +248,7 @@ test('what the app has not read is looked for at Coop', async ({ page }) => {
 	await page.getByRole('button', { name: 'Klar' }).click();
 	const fish = page.getByRole('listitem').filter({ hasText: 'Fisk till fredag' });
 	await expect(fish).toContainText('Medlemspris 2 för 150 kr');
-	expect(await sentRows(page)).toContain('2000000000066\tFisk till fredag\t\t89 kr');
+	expect(await sentRows(page)).toContain('2000000000066 Fisk till fredag 89 kr');
 
 	// More of it is bought for the offer, which stays in sight.
 	const amount = page.getByRole('button', { name: 'Ändra mängd: Fisk till fredag' });
@@ -357,7 +357,7 @@ test('the list can be sent although Coop does not answer', async ({ page }) => {
 
 	await page.unroute('**/handla/coop/valj');
 	await page.getByRole('button', { name: 'Klar' }).click();
-	expect(await sentRows(page)).toContain('\tRödlök');
+	expect(await sentRows(page)).toContain('Rödlök');
 
 	await page.getByRole('link', { name: 'Välj varor hos Coop' }).click();
 	await expect(section(page, 'Inte valda än')).toHaveCount(0);

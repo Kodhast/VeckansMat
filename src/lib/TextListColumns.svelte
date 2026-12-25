@@ -250,6 +250,5 @@
 
 	.example-row {
 		white-space: pre;
-		tab-size: 16;
 	}
 </style>

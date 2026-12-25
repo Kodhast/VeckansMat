@@ -501,7 +501,7 @@ test('the list is sent as text, without what is in the basket or removed', async
 	await send(page);
 	await expect.poll(() => sentTexts(page)).toHaveLength(1);
 	const rows = (await sentTexts(page))[0].split('\n');
-	expect(rows).toContain('Blåbär\t5 st');
+	expect(rows).toContain('Blåbär 5 st');
 	expect(rows.join()).not.toMatch(/Russin|Tandkräm/);
 	expect(rows).toHaveLength(await page.getByRole('listitem').count());
 	await expect(inReview(page, 'Tandkräm')).toHaveCount(0);
@@ -517,7 +517,7 @@ test('without a share sheet the list is copied, and a closed one is no error', a
 	await review(page, 'is missing');
 	await send(page);
 	await expect(page.getByText('Listan är kopierad')).toBeVisible();
-	expect((await sentTexts(page))[0]).toContain('Blåbär\t5 st');
+	expect((await sentTexts(page))[0]).toContain('Blåbär 5 st');
 
 	const other = await context.newPage();
 	await review(other, 'is closed');
@@ -673,9 +673,8 @@ test('the list is sent with the columns chosen in Inställningar, in their order
 	await send(page);
 	await expect.poll(() => sentTexts(page)).toHaveLength(1);
 	const [ordered] = await sentTexts(page);
-	// An item without an amount keeps the tab, so the names stand in one column.
-	for (const row of ordered.split('\n')) expect(row).toMatch(/^[^\t]*\t[^\t]+$/);
-	expect(ordered.split('\n')).toContain('\tKaffe');
+	expect(ordered.split('\n')).toEqual(expect.arrayContaining(['7 st Blåbär', 'Kaffe']));
+	expect(ordered).not.toMatch(/\t| {2}|^ | $/m);
 
 	await open(page, '/installningar');
 	await page.getByRole('button', { name: 'Ta bort Mängd' }).click();
@@ -686,7 +685,6 @@ test('the list is sent with the columns chosen in Inställningar, in their order
 	await expect.poll(() => sentTexts(page)).toHaveLength(1);
 	const [names] = await sentTexts(page);
 	expect(names.split('\n')).toContain('Blåbär');
-	expect(names).not.toContain('\t');
 	await open(page, '/installningar');
 	await page.getByRole('button', { name: 'Lägg till Mängd' }).click();
 	await saved(page);

@@ -323,7 +323,7 @@ test('the text list’s columns are dragged by a finger into another order', asy
 	await open(page, '/installningar');
 	const { used, example, handle } = textList(page);
 	await expect(used.getByRole('listitem')).toContainText(['Namn', 'Mängd']);
-	await expect(example).toContainText('Mjölk\t3 st', { useInnerText: true });
+	await expect(example).toContainText('Mjölk 3 st', { useInnerText: true });
 
 	const from = await middle(handle('Mängd'));
 	const scrolled = await page.evaluate(() => window.scrollY);
@@ -342,7 +342,7 @@ test('the text list’s columns are dragged by a finger into another order', asy
 
 	await expect(page.locator('.kh-reorder__preview')).toHaveCount(0);
 	await expect(used.getByRole('listitem')).toContainText(['Mängd', 'Namn']);
-	await expect(example).toContainText('3 st\tMjölk', { useInnerText: true });
+	await expect(example).toContainText('3 st Mjölk', { useInnerText: true });
 	expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
 	await expect(page).toHaveURL(/\/installningar$/);
 	await reload(page);
