@@ -2,6 +2,20 @@
 // and how it groups them (#266). See docs/beslut/0032-varor-hos-coop.md.
 import { nameKey } from './names';
 
+/** What Coop offers a product for beside its price. */
+export interface CoopOffer {
+	/** "Erbjudande 25 kr", "Medlemspris 20 kr/kg", "2 för 99 kr". */
+	text: string;
+	/** What one costs with it, or a kilo, to tell the better of two. */
+	unit: number;
+	isMember: boolean;
+	/** A price for several that holds for a year, rather than a campaign. */
+	isStanding: boolean;
+	/** From when, and until but not including when. */
+	from: string;
+	to: string;
+}
+
 /** A product as its department's page shows it. */
 export interface CoopProduct {
 	/** The product number, which finds it at Coop. */
@@ -13,6 +27,8 @@ export interface CoopProduct {
 	/** Without offers, for a package or a kilo: "24,90 kr", "14,95 kr/kg". */
 	price: string;
 	image: string | null;
+	/** Also ones that are over or have not begun; `currentOffer` gives the one to show. */
+	offers: CoopOffer[];
 }
 
 /** Where Coop delivers, and from which store. */
@@ -33,7 +49,7 @@ export interface CoopChoice {
 	byHand: boolean;
 	/** Chosen for the week shown, rather than remembered from an earlier list. */
 	isNew: boolean;
-	/** The price is more than a week old, or from the store before. */
+	/** The price is from a week before, or from the store before. */
 	isOld: boolean;
 }
 
@@ -42,6 +58,12 @@ export const itemKey = nameKey;
 
 /** The choices by item. */
 export const byItem = (choices: CoopChoice[]) => new Map(choices.map((c) => [c.item, c]));
+
+/** The offer to show: a campaign before one that always holds, and otherwise the lowest price. */
+export const currentOffer = (offers: CoopOffer[], now = new Date()): CoopOffer | undefined =>
+	offers
+		.filter(({ from, to }) => Date.parse(from) <= now.getTime() && now.getTime() < Date.parse(to))
+		.toSorted((a, b) => Number(a.isStanding) - Number(b.isStanding) || a.unit - b.unit)[0];
 
 /** The product's page at Coop. Only the number counts; Coop wants some text before it. */
 export const productUrl = (ean: string) => `https://www.coop.se/handla/varor/x-${ean}`;

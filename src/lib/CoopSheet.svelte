@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import CoopOffer from './CoopOffer.svelte';
 	import CoopLink from './CoopLink.svelte';
 	import CoopPicture from './CoopPicture.svelte';
 	import Icon from './Icon.svelte';
@@ -189,6 +190,7 @@
 						<span class="kh-row__subtitle">
 							{detail(product)}<b>{product.price}</b>
 						</span>
+						<CoopOffer {product} />
 					</span>
 				</label>
 				<CoopLink {product} />

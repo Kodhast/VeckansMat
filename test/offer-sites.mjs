@@ -217,6 +217,16 @@ const coopProduct = (ean, name, size, price, extra = {}) => ({
 	...extra
 });
 
+/** An offer as Coop's shop has it, which always holds unless `extra` says when. */
+export const coopPromotion = (type, price, extra = {}) => ({
+	type,
+	priceData: { b2cPrice: price },
+	medMeraRequired: false,
+	startDate: '2020-01-05T23:00:00Z',
+	endDate: '2099-01-04T23:00:00Z',
+	...extra
+});
+
 /** A few departments of Coop's shop with their products, by their addresses. */
 export const coopShelves = {
 	'/varor/frukt-gronsaker/lok': [
@@ -225,10 +235,21 @@ export const coopShelves = {
 	],
 	'/varor/brod/matbrod': [
 		coopProduct('2000000000042', 'Rågbröd skivat', '500 g', 24.9),
-		coopProduct('2000000000059', 'Formfranska', '700 g', 22.5)
+		coopProduct('2000000000059', 'Formfranska', '700 g', 22.5, {
+			onlinePromotions: [coopPromotion('EDLP', 42, { numberOfProductRequired: 2 })]
+		})
 	],
 	// Its address has e for é.
-	'/varor/fisk/file': [coopProduct('2000000000066', 'Torskfilé', '400 g', 89)]
+	'/varor/fisk/file': [
+		coopProduct('2000000000066', 'Torskfilé', '400 g', 89, {
+			onlinePromotions: [
+				coopPromotion('MULTI_BUY_FIXED_PRICE', 150, {
+					numberOfProductRequired: 2,
+					medMeraRequired: true
+				})
+			]
+		})
+	]
 };
 
 /** The store of a postcode with its departments, as Coop's pages are answered. */

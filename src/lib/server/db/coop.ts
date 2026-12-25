@@ -1,10 +1,13 @@
 // The household's store at Coop, the departments read there and the products chosen for the
 // shopping list's items (#266). See docs/beslut/0032-varor-hos-coop.md.
 import type { CoopChoice, CoopDelivery, CoopProduct } from '../../coop';
+import { mondayOf, swedishToday } from '../../weeks';
+import { getSettings } from './household';
 import type { CoopStore } from '../coop/pages';
 
-/** How long a department's prices are used before its page is read again. */
-export const PRICES_FOR = 7 * 86_400_000;
+/** A department's prices are used the week out, as Coop has new offers from Monday. */
+export const isThisWeek = (at: string, now: Date) =>
+	mondayOf(swedishToday(new Date(at))) === mondayOf(swedishToday(now));
 
 /** The store, with the postcode it delivers to and when Coop was asked for it. */
 export type SavedStore = CoopStore & { postcode: string; foundAt: string };
@@ -108,9 +111,10 @@ export async function saveDepartment(
 		db.prepare('DELETE FROM coop_product WHERE department = ?').bind(path),
 		db
 			.prepare(
-				`INSERT OR IGNORE INTO coop_product (department, ean, position, name, brand, size, price, image)
+				`INSERT OR IGNORE INTO coop_product (department, ean, position, name, brand, size, price, image, offers)
 				 SELECT ?1, p.value ->> 'ean', p.key, p.value ->> 'name', p.value ->> 'brand',
-				   p.value ->> 'size', p.value ->> 'price', p.value ->> 'image'
+				   p.value ->> 'size', p.value ->> 'price', p.value ->> 'image',
+				   p.value -> 'offers'
 				 FROM json_each(?2) p`
 			)
 			.bind(path, JSON.stringify(products)),
@@ -118,7 +122,7 @@ export async function saveDepartment(
 			.prepare(
 				`UPDATE coop_choice SET name = coalesce(p.name, c.name), brand = coalesce(p.brand, c.brand),
 				   size = coalesce(p.size, c.size), price = coalesce(p.price, c.price),
-				   image = coalesce(p.image, c.image), missing = p.ean IS NULL
+				   image = coalesce(p.image, c.image), offers = coalesce(p.offers, '[]'), missing = p.ean IS NULL
 				 FROM coop_choice c LEFT JOIN coop_product p ON p.department = c.department AND p.ean = c.ean
 				 WHERE c.department = ? AND coop_choice.item = c.item`
 			)
@@ -126,7 +130,19 @@ export async function saveDepartment(
 	]);
 }
 
-const PRODUCT = 'ean, name, brand, size, price, image';
+const PRODUCT = 'ean, name, brand, size, price, image, offers';
+
+/** A product as D1 has it, with its offers as JSON. */
+type ProductRow = Omit<CoopProduct, 'offers'> & { offers: string };
+
+const toProduct = (row: ProductRow): CoopProduct => ({ ...row, offers: JSON.parse(row.offers) });
+
+/** Leaves out the member prices when the household does not count on them, as the menu does. */
+async function offersToShow(db: D1Database) {
+	const { memberPrices } = await getSettings(db);
+	return (product: CoopProduct): CoopProduct =>
+		memberPrices ? product : { ...product, offers: product.offers.filter((o) => !o.isMember) };
+}
 
 /** The departments' products, in the order Coop shows them, by department. */
 export async function productsOf(
@@ -139,12 +155,12 @@ export async function productsOf(
 			 WHERE department IN (SELECT value FROM json_each(?)) ORDER BY department, position`
 		)
 		.bind(JSON.stringify(paths))
-		.all<CoopProduct & { department: string }>();
+		.all<ProductRow & { department: string }>();
 	const shelves = new Map<string, CoopProduct[]>();
 	for (const { department, ...product } of results) {
 		const shelf = shelves.get(department) ?? [];
 		if (!shelf.length) shelves.set(department, shelf);
-		shelf.push(product);
+		shelf.push(toProduct(product));
 	}
 	return shelves;
 }
@@ -172,8 +188,8 @@ export async function findProducts(
 			 GROUP BY ean ORDER BY min(position), name LIMIT ?3`
 		)
 		.bind(item, JSON.stringify(words), limit)
-		.all<CoopProduct>();
-	return results;
+		.all<ProductRow>();
+	return results.map(toProduct).map(await offersToShow(db));
 }
 
 /** What is saved about an item: where to look, and the choice once it is made. */
@@ -201,13 +217,13 @@ export async function savedChoices(db: D1Database, items: string[] | null): Prom
 		.bind(items && JSON.stringify(items))
 		.all<
 			Omit<SavedChoice, 'departments' | 'missing' | 'product'> &
-				Omit<CoopProduct, 'ean'> & { ean: string | null; departments: string; missing: number }
+				Omit<ProductRow, 'ean'> & { ean: string | null; departments: string; missing: number }
 		>();
-	return results.map(({ ean, name, brand, size, price, image, ...row }) => ({
+	return results.map(({ ean, name, brand, size, price, image, offers, ...row }) => ({
 		...row,
 		departments: JSON.parse(row.departments),
 		missing: Boolean(row.missing),
-		product: ean ? { ean, name, brand, size, price, image } : null
+		product: ean ? toProduct({ ean, name, brand, size, price, image, offers }) : null
 	}));
 }
 
@@ -218,16 +234,20 @@ export async function getCoopChoices(
 	weekStart: string,
 	now = new Date()
 ): Promise<CoopChoice[]> {
-	const [saved, times] = await Promise.all([savedChoices(db, items), departmentTimes(db)]);
+	const [saved, times, toShow] = await Promise.all([
+		savedChoices(db, items),
+		departmentTimes(db),
+		offersToShow(db)
+	]);
 	const isRead = (path: string | null) => {
 		const at = times.get(path ?? '')?.readAt;
-		return !!at && now.getTime() - Date.parse(at) <= PRICES_FOR;
+		return !!at && isThisWeek(at, now);
 	};
 	return saved
 		.filter((c) => c.chosenAt)
 		.map((c) => ({
 			item: c.item,
-			product: c.product,
+			product: c.product && toShow(c.product),
 			reason: c.missing ? 'Syns inte längre på Coops sida' : c.reason,
 			byHand: c.origin === 'hand',
 			isNew: c.weekStart === weekStart,
@@ -272,7 +292,7 @@ export async function saveChoices(
 			`UPDATE coop_choice SET chosen_at = ?2, week_start = ?3, missing = 0, reason = c.value ->> 'reason',
 			   ean = p.ean, department = p.department, name = coalesce(p.name, ''),
 			   brand = coalesce(p.brand, ''), size = coalesce(p.size, ''), price = coalesce(p.price, ''),
-			   image = p.image
+			   image = p.image, offers = coalesce(p.offers, '[]')
 			 FROM json_each(?1) c LEFT JOIN coop_product p
 			   ON p.department = c.value ->> 'department' AND p.ean = c.value ->> 'ean'
 			 WHERE coop_choice.item = c.value ->> 'item' AND coop_choice.chosen_at IS NULL`
@@ -295,15 +315,15 @@ export async function chooseByHand(
 	const { meta } = await db
 		.prepare(
 			`INSERT INTO coop_choice
-			   (item, chosen_at, week_start, origin, ean, department, name, brand, size, price, image)
+			   (item, chosen_at, week_start, origin, ean, department, name, brand, size, price, image, offers)
 			 SELECT ?1, ?2, ?3, 'hand', p.ean, p.department, coalesce(p.name, ''), coalesce(p.brand, ''),
-			   coalesce(p.size, ''), coalesce(p.price, ''), p.image
+			   coalesce(p.size, ''), coalesce(p.price, ''), p.image, coalesce(p.offers, '[]')
 			 FROM (SELECT 1) LEFT JOIN (SELECT * FROM coop_product WHERE ean = ?4 LIMIT 1) p
 			 WHERE ?4 IS NULL OR p.ean IS NOT NULL
 			 ON CONFLICT (item) DO UPDATE SET chosen_at = excluded.chosen_at, origin = 'hand', reason = '',
 			   week_start = excluded.week_start, ean = excluded.ean, department = excluded.department,
 			   name = excluded.name, brand = excluded.brand, size = excluded.size, price = excluded.price,
-			   image = excluded.image, missing = 0`
+			   image = excluded.image, offers = excluded.offers, missing = 0`
 		)
 		.bind(item, now.toISOString(), weekStart, ean)
 		.run();

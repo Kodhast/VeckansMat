@@ -19,7 +19,7 @@ import {
 	forgetOtherStore,
 	getCoopStore,
 	getDelivery,
-	PRICES_FOR,
+	isThisWeek,
 	productsOf,
 	saveChoices,
 	saveCoopStore,
@@ -66,8 +66,7 @@ export function wantedItems(items: Wanted[]): Map<string, Wanted> {
 
 type Times = { readAt: string | null; triedAt: string } | undefined;
 
-const isFresh = (time: Times, now: Date) =>
-	!!time?.readAt && !isOlder(time.readAt, PRICES_FOR, now);
+const isFresh = (time: Times, now: Date) => !!time?.readAt && isThisWeek(time.readAt, now);
 
 /** Whether a department's page is to be read: its prices are old, or it never was and may be now. */
 function isDue(time: Times, now: Date): boolean {

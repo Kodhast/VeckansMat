@@ -1,7 +1,7 @@
 // What is read from coop.se's shop: the store of a postcode, the departments and a department's
 // products. The pages ask Coop for these themselves, in the browser (browser.ts); here is what is
 // kept of the answers, and how it is checked. See docs/beslut/0032-varor-hos-coop.md.
-import type { CoopProduct } from '../../coop';
+import type { CoopOffer, CoopProduct } from '../../coop';
 import { isObject, kronor, slug, tidy } from '../offers/common';
 
 /** Coop could not be read, with a reason in Swedish to show. */
@@ -70,6 +70,17 @@ export function slimProducts(text: string): unknown {
 	try {
 		const products = [];
 		for (const item of JSON.parse(text).results.items) {
+			const offers = [];
+			for (const offer of Array.isArray(item.onlinePromotions) ? item.onlinePromotions : []) {
+				offers.push({
+					type: offer?.type,
+					price: offer?.priceData?.b2cPrice,
+					count: offer?.numberOfProductRequired,
+					member: offer?.medMeraRequired,
+					from: offer?.startDate,
+					to: offer?.endDate
+				});
+			}
 			products.push({
 				ean: item.ean,
 				name: item.name,
@@ -77,7 +88,8 @@ export function slimProducts(text: string): unknown {
 				size: item.packageSizeInformation,
 				unit: item.salesUnit,
 				price: item.salesPriceData?.b2cPrice,
-				image: item.imageUrl
+				image: item.imageUrl,
+				offers
 			});
 		}
 		return products;
@@ -130,12 +142,42 @@ export function parseProducts(slim: unknown): CoopProduct[] | null {
 				brand: tidy(item.brand),
 				size: weighed ? 'lösvikt' : sizeText(item.size),
 				price: `${kronor(price)} kr${weighed ? '/kg' : ''}`,
-				image: typeof item.image === 'string' ? item.image : null
+				image: typeof item.image === 'string' ? item.image : null,
+				offers: parseOffers(item.offers, price, weighed)
 			}
 		];
 	});
 	// Products there were, but none that could be read: Coop has changed its answer.
 	return products.length || !slim.length ? products : null;
+}
+
+/** Campaigns, and the prices for several that Coop has for a year at a time. */
+const CAMPAIGNS = ['FIXED_PRICE', 'MULTI_BUY_FIXED_PRICE'];
+const STANDING = 'EDLP';
+
+/** What a product is offered for, as slimProducts() leaves it. Those of an unknown kind are left out. */
+function parseOffers(slim: unknown, usual: number, weighed: boolean): CoopOffer[] {
+	if (!Array.isArray(slim)) return [];
+	return slim.filter(isObject).flatMap(({ type, price, count, member, from, to }): CoopOffer[] => {
+		const isStanding = type === STANDING;
+		if (!isStanding && !CAMPAIGNS.includes(String(type))) return [];
+		if (typeof price !== 'number' || !(price > 0)) return [];
+		if (typeof from !== 'string' || typeof to !== 'string') return [];
+		if (Number.isNaN(Date.parse(from)) || Number.isNaN(Date.parse(to))) return [];
+		const isSeveral = typeof count === 'number' && count > 1;
+		// Said to be for several, but not for how many.
+		if (type === 'MULTI_BUY_FIXED_PRICE' && !isSeveral) return [];
+		// What several pieces cost says nothing beside a price for a kilo, so there it is taken as the
+		// usual one: shown, but after a lower price for a kilo.
+		const unit = !isSeveral ? price : weighed ? usual : price / count;
+		if (unit >= usual && !(isSeveral && weighed)) return [];
+		const isMember = member === true;
+		const label = isMember ? 'Medlemspris ' : isSeveral ? '' : 'Erbjudande ';
+		const text = isSeveral
+			? `${count} för ${kronor(price)} kr`
+			: `${kronor(price)} kr${weighed ? '/kg' : ''}`;
+		return [{ text: label + text, unit, isMember, isStanding, from, to }];
+	});
 }
 
 /** The departments as slimDepartments() leaves them. Throws when there are none. */

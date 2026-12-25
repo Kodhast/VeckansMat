@@ -3,6 +3,10 @@
 Det hushållet märker, en rad per ändring. Versionen höjs i PR:en som gör ändringen
 (se `.claude/skills/release/SKILL.md`).
 
+## 0.34.0
+
+- Varorna hos Coop är märkta när de har kampanjpris, medlemspris eller flerköp, till exempel "2 för 99 kr". Priserna läses om från och med varje måndag (#279).
+
 ## 0.33.4
 
 - Alla träffar i Byt vara går att scrolla till. Tidigare klipptes listan när den inte fick plats (#278).
