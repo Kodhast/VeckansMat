@@ -3,10 +3,11 @@
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import BackButton from '#lib/BackButton.svelte';
+	import CoopOffer from '#lib/CoopOffer.svelte';
 	import Icon from '#lib/Icon.svelte';
 	import ItemSheet from '#lib/ItemSheet.svelte';
 	import Snackbar from '#lib/Snackbar.svelte';
-	import { byItem, groupOf, itemKey } from '#lib/coop.ts';
+	import { byItem, currentOffer, groupOf, itemKey, productText } from '#lib/coop.ts';
 	import { cleanText, plural } from '#lib/names.ts';
 	import type { ShoppingItem } from '#lib/server/db/shopping.ts';
 	import { BY_HAND, HOME, inStoreOrder, shoppingText, stepAmount } from '#lib/shopping.ts';
@@ -217,6 +218,7 @@
 		<h2>{group.title}</h2>
 		<ul class="kh-card" aria-label={group.title}>
 			{#each group.items as item (item.id)}
+				{@const product = choiceOf(item.text)?.product}
 				<li>
 					{#if isKept(item)}
 						<span class="text">{item.text}</span>
@@ -238,6 +240,13 @@
 						>
 							<Icon name="delete" />
 						</button>
+						<!-- Beside the amount, so that one more can be added for an offer for several (#282). -->
+						{#if product && currentOffer(product.offers)}
+							<span class="offer">
+								<CoopOffer {product} />
+								<span class="product">{productText(product)}</span>
+							</span>
+						{/if}
 					{:else}
 						<s class="text">{item.text}</s>
 						<button
@@ -341,6 +350,7 @@
 		padding: 0 var(--kh-space-xs) 0 var(--kh-space-l);
 		background: var(--kh-row-tint);
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 	}
 
@@ -377,6 +387,32 @@
 
 	li :global(svg) {
 		width: 1.25rem;
+	}
+
+	/* Under the item, on a line of its own. */
+	.offer {
+		flex: 0 0 100%;
+		min-width: 0;
+		margin-top: calc(-1 * var(--kh-space-s));
+		padding: 0 var(--kh-space-m) var(--kh-space-s) 0;
+		display: flex;
+		align-items: center;
+		gap: var(--kh-space-s);
+	}
+
+	.offer > :global(:first-child) {
+		flex: none;
+		margin: 0;
+		align-self: center;
+	}
+
+	.product {
+		min-width: 0;
+		font: var(--kh-type-item-subtitle);
+		color: var(--kh-on-surface-variant);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
 	.amount {

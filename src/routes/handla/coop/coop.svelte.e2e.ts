@@ -125,6 +125,15 @@ test('Claude suggests a product for each item, and one is changed', async ({ pag
 	await page.getByRole('button', { name: 'Klar' }).click();
 	await expect(page.getByText('Sparar …')).toBeVisible();
 	await expect(box).toContainText('Alla varor har artikelnummer');
+
+	// What the product is offered for is told where the amount is changed, but not in the text.
+	const bread = page.getByRole('listitem').filter({ hasText: 'Bröd' });
+	await expect(bread).toContainText('2 för 42 kr');
+	await expect(bread).toContainText('Formfranska 700 g');
+	await expect(page.getByText(/ för \d+ kr/)).toHaveCount(1);
+	await page.getByRole('button', { name: 'Ta bort Bröd' }).click();
+	await expect(bread).not.toContainText('2 för 42 kr');
+	await page.getByRole('button', { name: 'Ångra: Bröd' }).click();
 	expect(await sentRows(page)).toEqual(
 		expect.arrayContaining([
 			'2000000000011\tGul lök\t\t14,95 kr/kg',
@@ -237,7 +246,27 @@ test('what the app has not read is looked for at Coop', async ({ page }) => {
 	await sheet(page).getByRole('button', { name: 'Välj' }).click();
 	await saved(page);
 	await page.getByRole('button', { name: 'Klar' }).click();
+	const fish = page.getByRole('listitem').filter({ hasText: 'Fisk till fredag' });
+	await expect(fish).toContainText('Medlemspris 2 för 150 kr');
 	expect(await sentRows(page)).toContain('2000000000066\tFisk till fredag\t\t89 kr');
+
+	// More of it is bought for the offer, which stays in sight.
+	const amount = page.getByRole('button', { name: 'Ändra mängd: Fisk till fredag' });
+	await amount.click();
+	await sheet(page).getByRole('textbox', { name: 'Mängd' }).fill('1 st');
+	await sheet(page).getByRole('button', { name: 'Spara' }).click();
+	await page.getByRole('button', { name: 'Mer: Fisk till fredag' }).click();
+	await expect(amount).toHaveText('2 st');
+	await expect(fish).toContainText('Medlemspris 2 för 150 kr');
+	await saved(page);
+
+	// With another text it is another item, which no product is chosen for.
+	await amount.click();
+	await sheet(page).getByRole('textbox', { name: 'Vara' }).fill('Fisk till lördag');
+	await sheet(page).getByRole('button', { name: 'Spara' }).click();
+	await expect(page.getByText('Fisk till lördag')).toBeVisible();
+	await expect(page.getByText('Medlemspris 2 för 150 kr')).toHaveCount(0);
+	await saved(page);
 });
 
 test('every hit can be scrolled to when there are more than fit', async ({ page }) => {
