@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 
 // D1 records which migrations have run and never reruns one. Editing a migration that is already
-// on main would let local, preview and production databases drift apart without any test noticing,
+// on main would let local and production databases drift apart without any test noticing,
 // so a change to the schema is always a new migration.
 const git = (...args: string[]) =>
 	execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });

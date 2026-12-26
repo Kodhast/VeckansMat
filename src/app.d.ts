@@ -14,7 +14,7 @@ declare global {
 		interface Env {
 			/** "true" only in the browser tests, so a recipe link may point at the test's own server. */
 			ALLOW_LOCAL_FETCH?: string;
-			/** A secret on each Worker, never in the repo. */
+			/** A secret on the Worker, never in the repo. */
 			ANTHROPIC_API_KEY: string;
 			/** Secrets: the Access team's domain and the application's audience tag (#194). Without
 			 * them the Worker lets nobody in. */
