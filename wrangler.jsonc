@@ -12,7 +12,7 @@
 	// The only address. No workers.dev one: its name belongs to the account, and wrangler would print
 	// it in the public Actions logs. Inherited by env.preview. See docs/beslut/0033-kodhasts-konto-och-egen-doman.md.
 	"workers_dev": false,
-	"routes": [{ "pattern": "mat.kodhast.com", "custom_domain": true }],
+	"routes": [{ "pattern": "veckansmat.kodhast.com", "custom_domain": true }],
 	// The week's offers, every ten minutes on Monday morning, one chain each run. Within the hours
 	// Willys's robots.txt asks for. The day is written by name, since Cloudflare counts 1 as Sunday.
 	// Inherited by env.preview. See docs/beslut/0023-erbjudanden.md.

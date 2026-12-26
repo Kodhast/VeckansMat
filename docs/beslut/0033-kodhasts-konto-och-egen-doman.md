@@ -6,14 +6,14 @@
 ## Sammanhang
 
 Appen låg i ett eget Cloudflare-konto på en workers.dev-adress (0011), eftersom wrangler skriver
-kontots workers.dev-underdomän i de publika Actions-loggarna. Ägaren vill ha adressen
-`mat.kodhast.com` (#245). En egen domän på en Worker kräver att zonen ligger i samma konto, och
+kontots workers.dev-underdomän i de publika Actions-loggarna. Ägaren ville ha adressen
+`mat.kodhast.com` (#245) och bytte den samma dag till `veckansmat.kodhast.com`. En egen domän på en Worker kräver att zonen ligger i samma konto, och
 zonen `kodhast.com` ligger i Kodhästs. En omdirigering hade fortfarande visat workers.dev-adressen,
 och Cloudflare for SaaS kräver betalkort.
 
 ## Beslut
 
-- **Appen ligger i Kodhästs konto**, skarp drift på `mat.kodhast.com` och förhandsappen på
+- **Appen ligger i Kodhästs konto**, skarp drift på `veckansmat.kodhast.com` och förhandsappen på
   `test.mat.kodhast.com`, som egna domäner i `wrangler.jsonc`.
 - **`workers_dev: false` för båda.** Då finns ingen andra adress vid sidan av Access, och wrangler
   har ingen underdomän att skriva i loggarna. Det var skälet till det egna kontot i 0011.
