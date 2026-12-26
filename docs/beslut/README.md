@@ -15,7 +15,7 @@ med `/adr` i Claude Code.
 | [0008](0008-claude-code-uppsattning.md)            | Hur Claude Code styrs i repot                   | Beslutat                                          |
 | [0009](0009-kvalitet-och-ci.md)                    | Kvalitetskontroller och CI                      | Beslutat                                          |
 | [0010](0010-skills-och-agenter.md)                 | Officiella skills först, egna där inget finns   | Beslutat, stommen ersatt av 0025, Cloudflare 0030 |
-| [0011](0011-versioner-och-release.md)              | Versioner och release                           | Beslutat, förhandsadressen ersatt av 0012         |
+| [0011](0011-versioner-och-release.md)              | Versioner och release                           | Beslutat, delvis ersatt av 0012 och 0033          |
 | [0012](0012-datamodell.md)                         | Datamodell för recept och veckomenyer           | Beslutat                                          |
 | [0013](0013-recept-in.md)                          | Recept in från länkar, foton och text           | Beslutat                                          |
 | [0014](0014-veckoforslag.md)                       | Claude föreslår veckan                          | Beslutat                                          |
@@ -37,3 +37,4 @@ med `/adr` i Claude Code.
 | [0030](0030-cloudflare-skills-fran-pluginen.md)    | Cloudflares skills från pluginen                | Beslutat                                          |
 | [0031](0031-rosten-pa-avbockade-ratter.md)         | Rösten syns på avbockade rätter                 | Beslutat                                          |
 | [0032](0032-varor-hos-coop.md)                     | Artikelnummer och pris från Coop                | Beslutat                                          |
+| [0033](0033-kodhasts-konto-och-egen-doman.md)      | Kodhästs Cloudflare-konto och en egen domän     | Beslutat                                          |

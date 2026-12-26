@@ -1,6 +1,6 @@
 # 0011. Versioner och release
 
-- **Status:** Beslutat, förhandsadressen ersatt av 0012
+- **Status:** Beslutat, förhandsadressen ersatt av 0012, det egna kontot av 0033
 - **Datum:** 2026-10-23
 
 ## Sammanhang

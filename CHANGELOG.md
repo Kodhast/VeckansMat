@@ -3,6 +3,10 @@
 Det hushållet märker, en rad per ändring. Versionen höjs i PR:en som gör ändringen
 (se `.claude/skills/release/SKILL.md`).
 
+## 0.34.3
+
+- Appen har en ny adress: mat.kodhast.com. Lägg till den på hemskärmen på nytt därifrån (#245).
+
 ## 0.34.2
 
 - Listan som skickas har ett mellanslag mellan vara, mängd, artikelnummer och pris i stället för en tabb (#284).

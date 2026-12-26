@@ -44,15 +44,16 @@ Agenten `veckansmat-granskare` kontrollerar höjningen.
 ## Förhandsadressen
 
 Varje grön push till `main` driftsätts till en egen Worker, `veckansmat-preview`, med egen
-databas `veckansmat-preview` (jobbet "Förhandsadress" i `ci.yml`, beslut 0012). Skarp drift och
-hushållets data påverkas inte. Den Workern behöver Cloudflare Access precis som drift, med samma
-inloggning (Google, beslut 0021).
+databas `veckansmat-preview`, på `https://test.mat.kodhast.com` (jobbet "Förhandsadress" i
+`ci.yml`, beslut 0012 och 0033). Skarp drift och hushållets data påverkas inte. Den Workern behöver
+Cloudflare Access precis som drift, med samma inloggning (Google, beslut 0021).
 
 ## Stegen
 
-0. **Före första releasen:** kontot har en workers.dev-underdomän, och Cloudflare Access står
-   framför appen och förhandsadresserna innan appen har data eller anropar Claude (beslut 0005),
-   med Google som enda inloggningssätt (beslut 0021).
+0. **Före första releasen i ett konto:** Cloudflare Access står framför `mat.kodhast.com` och
+   `test.mat.kodhast.com` innan appen har data eller anropar Claude (beslut 0005 och 0033), med
+   Google som enda inloggningssätt (beslut 0021). Båda Workers behöver hemligheterna
+   `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` (beslut 0028) och `ANTHROPIC_API_KEY`.
 1. Läs `CHANGELOG.md` under versionen i `package.json` på `main`. Raderna är releasens text.
 2. Ge ägaren länken [Actions → Release](https://github.com/Kodhast/VeckansMat/actions/workflows/release.yml)
    → **Run workflow**, först med "Provkör" ikryssad (standard), sedan utan.

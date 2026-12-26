@@ -9,7 +9,10 @@
 		"binding": "ASSETS",
 		"directory": ".svelte-kit/cloudflare"
 	},
-	"workers_dev": true,
+	// The only address. No workers.dev one: its name belongs to the account, and wrangler would print
+	// it in the public Actions logs. Inherited by env.preview. See docs/beslut/0033-kodhasts-konto-och-egen-doman.md.
+	"workers_dev": false,
+	"routes": [{ "pattern": "mat.kodhast.com", "custom_domain": true }],
 	// The week's offers, every ten minutes on Monday morning, one chain each run. Within the hours
 	// Willys's robots.txt asks for. The day is written by name, since Cloudflare counts 1 as Sunday.
 	// Inherited by env.preview. See docs/beslut/0023-erbjudanden.md.
@@ -37,6 +40,8 @@
 		// Its own Worker (veckansmat-preview) and database, so that trying out main
 		// never touches the household's data.
 		"preview": {
+			// Without its own routes it would inherit, and take over, the production address.
+			"routes": [{ "pattern": "test.mat.kodhast.com", "custom_domain": true }],
 			"d1_databases": [{ "binding": "DB", "database_name": "veckansmat-preview" }],
 			// Bindings and vars are not inherited from the top level, so repeated here.
 			"browser": { "binding": "BROWSER" },

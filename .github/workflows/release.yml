@@ -65,17 +65,18 @@ jobs:
             exit 1
           fi
 
-      - name: Nyckeln når kontot och dess workers.dev-underdomän
+      - name: Nyckeln når kontot och zonen kodhast.com
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.KODHAST_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.KODHAST_CLOUDFLARE_ACCOUNT_ID }}
         run: |
           # Only Cloudflare's error codes and messages are printed: the logs are public.
-          response=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain")
-          if [ "$(jq -r .success <<< "$response")" != true ]; then
-            jq -r '.errors[]? | "Cloudflare svarar \(.code): \(.message)"' <<< "$response"
-            echo "::error::Nyckeln når inte kontot, eller så saknar kontot en workers.dev-underdomän. Kolla CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID och underdomänen i Workers & Pages."
+          ask() { curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/$1"; }
+          account=$(ask "accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts")
+          zone=$(ask "zones?name=kodhast.com&account.id=$CLOUDFLARE_ACCOUNT_ID")
+          if ! jq -e .success <<< "$account" > /dev/null || ! jq -e '.success and (.result | length == 1)' <<< "$zone" > /dev/null; then
+            jq -r '.errors[]? | "Cloudflare svarar \(.code): \(.message)"' <<< "$account$zone"
+            echo "::error::Nyckeln når inte kontot eller zonen kodhast.com. Kolla KODHAST_CLOUDFLARE_API_TOKEN och KODHAST_CLOUDFLARE_ACCOUNT_ID."
             exit 1
           fi
 
@@ -92,8 +93,8 @@ jobs:
             echo "::notice::Databasen finns inte än. Den skapas vid releasen."
           fi
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.KODHAST_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.KODHAST_CLOUDFLARE_ACCOUNT_ID }}
 
       # Before the deploy, so the new code never meets an old database. Migrations
       # must therefore also work with the code that is running now.
@@ -104,16 +105,16 @@ jobs:
             npx wrangler d1 create veckansmat
           npx wrangler d1 migrations apply DB --remote
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.KODHAST_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.KODHAST_CLOUDFLARE_ACCOUNT_ID }}
 
       - name: Driftsätt skarpt
         if: ${{ !inputs.dry_run }}
         run: npx wrangler deploy --tag "$TAG" --message "$TAG"
         env:
           TAG: ${{ steps.version.outputs.tag }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.KODHAST_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.KODHAST_CLOUDFLARE_ACCOUNT_ID }}
 
       - name: Tagg och GitHub Release
         if: ${{ !inputs.dry_run }}
