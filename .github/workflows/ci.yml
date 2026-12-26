@@ -51,33 +51,3 @@ jobs:
           name: playwright-report
           path: test-results/
           retention-days: 7
-
-  # Every green push to main is deployed to its own Worker, veckansmat-preview,
-  # with its own database. Production only changes through the release workflow.
-  preview:
-    name: Förhandsadress
-    needs: [verify, e2e]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-      - name: Databasen finns och är migrerad
-        run: |
-          npx wrangler d1 list --json | jq -e 'any(.[]; .name == "veckansmat-preview")' > /dev/null ||
-            npx wrangler d1 create veckansmat-preview
-          npx wrangler d1 migrations apply DB --env preview --remote
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.KODHAST_CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.KODHAST_CLOUDFLARE_ACCOUNT_ID }}
-      - name: Driftsätt förhandsadressen
-        run: npx wrangler deploy --env preview --tag "${GITHUB_SHA::7}" --message "main ${GITHUB_SHA::7}"
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.KODHAST_CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.KODHAST_CLOUDFLARE_ACCOUNT_ID }}

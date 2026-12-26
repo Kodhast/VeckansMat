@@ -10,23 +10,23 @@
 		"directory": ".svelte-kit/cloudflare"
 	},
 	// The only address. No workers.dev one: its name belongs to the account, and wrangler would print
-	// it in the public Actions logs. Inherited by env.preview. See docs/beslut/0033-kodhasts-konto-och-egen-doman.md.
+	// it in the public Actions logs. See docs/beslut/0033-kodhasts-konto-och-egen-doman.md.
 	"workers_dev": false,
 	"routes": [{ "pattern": "veckansmat.kodhast.com", "custom_domain": true }],
 	// The week's offers, every ten minutes on Monday morning, one chain each run. Within the hours
 	// Willys's robots.txt asks for. The day is written by name, since Cloudflare counts 1 as Sunday.
-	// Inherited by env.preview. See docs/beslut/0023-erbjudanden.md.
+	// See docs/beslut/0023-erbjudanden.md.
 	"triggers": { "crons": ["*/10 5 * * mon"] },
 	"preview_urls": false,
 	// Workers Logs keeps console.error from the app, such as why a call to Claude failed, so it can
-	// be read in the dashboard afterwards. Inherited by env.preview.
+	// be read in the dashboard afterwards.
 	"observability": { "enabled": true },
 	// No database_id: wrangler finds the database by name, so the public repo
 	// carries no account identifiers. CI creates it if it is missing.
 	"d1_databases": [{ "binding": "DB", "database_name": "veckansmat" }],
 	// Cloudflare's Browser Rendering, for Coop's offers, which its pages load in the browser.
 	"browser": { "binding": "BROWSER" },
-	// The key is a secret, ANTHROPIC_API_KEY, set on each Worker. See docs/beslut/0006-claude-i-appen.md.
+	// The key is a secret, ANTHROPIC_API_KEY, set on the Worker. See docs/beslut/0006-claude-i-appen.md.
 	"vars": {
 		"RECIPE_MODEL": "claude-haiku-5-5",
 		"MENU_MODEL": "claude-sonnet-5-6",
@@ -35,25 +35,5 @@
 		"OFFER_MODEL": "claude-haiku-5-5",
 		"COOP_MODEL": "claude-haiku-5-5",
 		"CLAUDE_MONTHLY_LIMIT_USD": "5"
-	},
-	"env": {
-		// Its own Worker (veckansmat-preview) and database, so that trying out main
-		// never touches the household's data.
-		"preview": {
-			// Without its own routes it would inherit, and take over, the production address.
-			"routes": [{ "pattern": "test.mat.kodhast.com", "custom_domain": true }],
-			"d1_databases": [{ "binding": "DB", "database_name": "veckansmat-preview" }],
-			// Bindings and vars are not inherited from the top level, so repeated here.
-			"browser": { "binding": "BROWSER" },
-			"vars": {
-				"RECIPE_MODEL": "claude-haiku-5-5",
-				"MENU_MODEL": "claude-sonnet-5-6",
-				"SHOPPING_MODEL": "claude-haiku-5-5",
-				"CATEGORY_MODEL": "claude-haiku-5-5",
-				"OFFER_MODEL": "claude-haiku-5-5",
-				"COOP_MODEL": "claude-haiku-5-5",
-				"CLAUDE_MONTHLY_LIMIT_USD": "5"
-			}
-		}
 	}
 }

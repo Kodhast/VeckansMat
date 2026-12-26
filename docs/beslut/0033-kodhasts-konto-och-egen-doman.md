@@ -1,6 +1,6 @@
 # 0033. Kodhästs Cloudflare-konto och en egen domän
 
-- **Status:** Beslutat
+- **Status:** Beslutat, förhandsappen borttagen i 0034
 - **Datum:** 2026-12-26
 
 ## Sammanhang

@@ -1,6 +1,6 @@
 # 0003. Drift på Cloudflare
 
-- **Status:** Beslutat, förhandsadressen ersatt av 0012
+- **Status:** Beslutat, förhandsadressen ersatt av 0012 och borttagen i 0034
 - **Datum:** 2026-10-23
 
 ## Sammanhang

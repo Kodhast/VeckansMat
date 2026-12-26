@@ -33,26 +33,19 @@ Agenten `veckansmat-granskare` kontrollerar höjningen.
 
 ## Hur en release går till
 
-- **Kör bara när ägaren ber om en release.** Mergar till `main` går till förhandsadressen;
-  bara en release går ut skarpt.
+- **Kör bara när ägaren ber om en release.** En merge till `main` driftsätter inget
+  ([beslut 0034](../../../docs/beslut/0034-ingen-forhandsapp.md)).
 - **Ingen fråga om versionsnumret.** Releasen använder versionen som PR:erna redan satt på
   `main`.
 - **Starta först när CI på `main` är grönt** för HEAD.
 - **Taggar pushas aldrig från en Claude-session** (miljön stoppar `refs/tags`). Release-workflowen
   skapar taggen själv.
 
-## Förhandsadressen
-
-Varje grön push till `main` driftsätts till en egen Worker, `veckansmat-preview`, med egen
-databas `veckansmat-preview`, på `https://test.mat.kodhast.com` (jobbet "Förhandsadress" i
-`ci.yml`, beslut 0012 och 0033). Skarp drift och hushållets data påverkas inte. Den Workern behöver
-Cloudflare Access precis som drift, med samma inloggning (Google, beslut 0021).
-
 ## Stegen
 
-0. **Före första releasen i ett konto:** Cloudflare Access står framför `veckansmat.kodhast.com` och
-   `test.mat.kodhast.com` innan appen har data eller anropar Claude (beslut 0005 och 0033), med
-   Google som enda inloggningssätt (beslut 0021). Båda Workers behöver hemligheterna
+0. **Före första releasen i ett konto:** Cloudflare Access står framför `veckansmat.kodhast.com`
+   innan appen har data eller anropar Claude (beslut 0005 och 0033), med Google som enda
+   inloggningssätt (beslut 0021). Workern behöver hemligheterna
    `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` (beslut 0028) och `ANTHROPIC_API_KEY`.
 1. Läs `CHANGELOG.md` under versionen i `package.json` på `main`. Raderna är releasens text.
 2. Ge ägaren länken [Actions → Release](https://github.com/Kodhast/VeckansMat/actions/workflows/release.yml)
@@ -63,4 +56,5 @@ Cloudflare Access precis som drift, med samma inloggning (Google, beslut 0021).
    och en GitHub Release med raderna.
 4. **Backa:** i Cloudflare under Workers → `veckansmat` → Deployments → Rollback (länken till
    kontot ges ägaren). Rätta sedan i en ny PR med höjd patchversion. En rollback backar inte
-   databasen, därför ska varje migrering fungera även med föregående version av koden.
+   databasen, därför ska varje migrering fungera även med föregående version av koden. Databasen går att
+   återställa sju dagar bakåt med `wrangler d1 time-travel`, men då försvinner det som skrivits sedan dess.

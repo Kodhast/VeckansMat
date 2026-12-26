@@ -1,6 +1,6 @@
 # 0012. Datamodell för recept och veckomenyer
 
-- **Status:** Beslutat
+- **Status:** Beslutat, förhandsadressen borttagen i 0034
 - **Datum:** 2026-10-24
 
 ## Sammanhang
