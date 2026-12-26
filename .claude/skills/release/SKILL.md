@@ -50,7 +50,7 @@ Cloudflare Access precis som drift, med samma inloggning (Google, beslut 0021).
 
 ## Stegen
 
-0. **Före första releasen i ett konto:** Cloudflare Access står framför `mat.kodhast.com` och
+0. **Före första releasen i ett konto:** Cloudflare Access står framför `veckansmat.kodhast.com` och
    `test.mat.kodhast.com` innan appen har data eller anropar Claude (beslut 0005 och 0033), med
    Google som enda inloggningssätt (beslut 0021). Båda Workers behöver hemligheterna
    `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` (beslut 0028) och `ANTHROPIC_API_KEY`.
