@@ -36,7 +36,7 @@
 	{:else}
 		<div class="kh-chips">
 			{#each people as person (person.id)}
-				{@const selected = eaterIds.includes(person.id)}
+				{const selected = $derived(eaterIds.includes(person.id))}
 				<button
 					type="button"
 					class="kh-chip"

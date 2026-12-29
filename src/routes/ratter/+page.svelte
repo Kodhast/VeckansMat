@@ -126,7 +126,7 @@
 <AppHeader title="Rätter" subtitle="{recipes.length} rätter" />
 
 <main>
-	<form method="POST" action="?/add" use:enhance={add}>
+	<form method="POST" action="?/add" {@attach enhance(add)}>
 		<label class="kh-field">
 			<input
 				class="kh-field__input"

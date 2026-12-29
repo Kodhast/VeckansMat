@@ -3,6 +3,10 @@
 Det hushållet märker, en rad per ändring. Versionen höjs i PR:en som gör ändringen
 (se `.claude/skills/release/SKILL.md`).
 
+## 0.34.5
+
+- Uppdaterade komponenter under huven. Inget ska se annorlunda ut eller fungera annorlunda (#271).
+
 ## 0.34.4
 
 - Appens adress är veckansmat.kodhast.com i stället för mat.kodhast.com. Lägg till den på hemskärmen därifrån (#245).

@@ -39,7 +39,7 @@
 	<title>{data.person?.name ?? 'Ny person'} – Veckans mat</title>
 </svelte:head>
 
-<form method="POST" action="?/save" class="form-page" use:enhance={leave}>
+<form method="POST" action="?/save" class="form-page" {@attach enhance(leave)}>
 	<FormHeader title={data.person?.name ?? 'Ny person'} back="/installningar" stepBack />
 
 	{#if form?.error}
@@ -80,7 +80,7 @@
 		method="POST"
 		action="?/delete"
 		class="form-page delete"
-		use:enhance={leave}
+		{@attach enhance(leave)}
 	>
 		<button
 			type="button"

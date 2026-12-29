@@ -17,7 +17,7 @@
 	<title>Redigera {saved.name} – Veckans mat</title>
 </svelte:head>
 
-<form method="POST" class="form-page" use:enhance>
+<form method="POST" class="form-page" {@attach enhance()}>
 	<FormHeader title="Redigera rätt" back="/ratter/{saved.id}" stepBack />
 
 	{#if form?.error}
