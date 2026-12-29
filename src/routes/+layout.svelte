@@ -122,14 +122,14 @@
 </svelte:head>
 
 <div class="app kh-app kh-depth">
-	<div class="content" class:floating={showNav} {@attach showNav && swipe}>
+	<div class={['content', { floating: showNav }]} {@attach showNav && swipe}>
 		{@render children()}
 	</div>
 	{#if showNav}
 		<kh-toolbar class="kh-toolbar--fixed kh-toolbar--fab-menu">
 			<nav class="kh-toolbar__tabs" aria-label="Huvudmeny">
 				{#each destinations as d (d.href)}
-					{@const current = d.href === page.url.pathname}
+					{const current = $derived(d.href === page.url.pathname)}
 					<a
 						class="kh-toolbar__tab"
 						href={resolve(d.href)}

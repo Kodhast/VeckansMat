@@ -54,9 +54,11 @@
 					<div class="body">
 						{#each meals as [meal, label] (meal)}
 							<!-- A week planned in the app keeps its lines in the order they were written. -->
-							{@const items = menu.items
-								.filter((item) => item.meal === meal)
-								.toSorted((a, b) => (a.weekday ?? 0) - (b.weekday ?? 0))}
+							{const items = $derived(
+								menu.items
+									.filter((item) => item.meal === meal)
+									.toSorted((a, b) => (a.weekday ?? 0) - (b.weekday ?? 0))
+							)}
 							{#if items.length}
 								<h3>{label}</h3>
 								<ul>

@@ -178,8 +178,8 @@
 		<h2 class={group.key}><span>{group.title}</span><span>{group.items.length}</span></h2>
 		<ul class="kh-card" aria-label={group.title}>
 			{#each group.items as item (item.text)}
-				{@const choice = choices.get(itemKey(item.text))}
-				{@const product = choice?.product ?? null}
+				{const choice = $derived(choices.get(itemKey(item.text)))}
+				{const product = $derived(choice?.product ?? null)}
 				<li>
 					<button type="button" aria-label="Byt vara: {item.text}" onclick={() => (editing = item)}>
 						<CoopPicture {product} />

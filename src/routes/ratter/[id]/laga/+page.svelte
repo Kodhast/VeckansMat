@@ -274,9 +274,9 @@
 				<ol class="steps">
 					{#each steps as step, i (i)}
 						{#if step.number}
-							{@const done = ticks.done.includes(i)}
-							{@const time = done ? null : minutes[i]}
-							<li class:done class:current={i === current}>
+							{const done = $derived(ticks.done.includes(i))}
+							{const time = $derived(done ? null : minutes[i])}
+							<li class={{ done, current: i === current }}>
 								<button type="button" aria-pressed={done} onclick={() => tick('done', i, !done)}>
 									<span class="number">
 										{#if done}<Icon name="check" />{:else}{step.number}{/if}

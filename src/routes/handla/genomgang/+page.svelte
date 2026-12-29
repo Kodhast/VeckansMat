@@ -164,7 +164,7 @@
 </svelte:head>
 
 {#snippet stepper(item: ShoppingItem, direction: 1 | -1)}
-	{@const amount = item.amount ?? ''}
+	{const amount = $derived(item.amount ?? '')}
 	<button
 		type="button"
 		class="kh-icon-btn step"
@@ -218,7 +218,7 @@
 		<h2>{group.title}</h2>
 		<ul class="kh-card" aria-label={group.title}>
 			{#each group.items as item (item.id)}
-				{@const product = choiceOf(item.text)?.product}
+				{const product = $derived(choiceOf(item.text)?.product)}
 				<li>
 					{#if isKept(item)}
 						<span class="text">{item.text}</span>

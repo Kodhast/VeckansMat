@@ -155,7 +155,7 @@
 		{/each}
 		{@render indicator(columns.length)}
 		{#if drag}
-			{@const column = columns[drag.from]}
+			{const column = $derived(columns[drag.from])}
 			<li class="kh-row kh-reorder__preview" style:top="{drag.top}px" aria-hidden="true">
 				<span class="no-button">
 					{#if column !== 'text'}<Icon name="removeCircle" />{/if}

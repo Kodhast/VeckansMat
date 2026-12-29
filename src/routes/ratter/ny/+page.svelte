@@ -91,7 +91,7 @@
 </svelte:head>
 
 {#if review}
-	<form method="POST" action="?/save{till}" class="form-page" use:enhance>
+	<form method="POST" action="?/save{till}" class="form-page" {@attach enhance()}>
 		<FormHeader title="Ny rätt" back={restart} backLabel="Börja om" />
 
 		{#if review.existing}
@@ -130,7 +130,7 @@
 		action="?/read{till}"
 		enctype="multipart/form-data"
 		class="form-page"
-		use:enhance={read}
+		{@attach enhance(read)}
 		bind:this={readForm}
 	>
 		<FormHeader
@@ -241,7 +241,7 @@
 
 	<!-- After a read that failed, rather than one that was sent wrong. -->
 	{#if !reading && form?.kind}
-		<form method="POST" action="?/fillIn{till}" use:enhance class="form-page fill-in">
+		<form method="POST" action="?/fillIn{till}" {@attach enhance()} class="form-page fill-in">
 			<input type="hidden" name="text" value={form.text} />
 			<button class="kh-btn kh-btn--text">
 				{form.kind === 'link' ? 'Fyll i själv, med länken sparad' : 'Fyll i själv'}

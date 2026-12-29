@@ -392,7 +392,7 @@
 </svelte:head>
 
 {#snippet line(weekday: number, meal: Meal)}
-	{@const name = `${MEAL_LABELS[meal]} ${WEEKDAY_NAMES[weekday - 1]}`}
+	{const name = $derived(`${MEAL_LABELS[meal]} ${WEEKDAY_NAMES[weekday - 1]}`)}
 	{#if editing === keyOf(weekday, meal)}
 		<DayEditor
 			lunch={meal === 'lunch'}
@@ -407,11 +407,11 @@
 			onbrowse={() => browse(weekday, meal)}
 		/>
 	{:else}
-		{@const text = textOf(weekday, meal)}
-		{@const current = stored(weekday, meal)}
-		{@const saved = current && text === current.text ? current : null}
-		{@const votable = saved && canVote(saved, week.weekStart, today) ? saved : null}
-		{@const cookId = cookable(saved)}
+		{const text = $derived(textOf(weekday, meal))}
+		{const current = $derived(stored(weekday, meal))}
+		{const saved = $derived(current && text === current.text ? current : null)}
+		{const votable = $derived(saved && canVote(saved, week.weekStart, today) ? saved : null)}
+		{const cookId = $derived(cookable(saved))}
 		<MenuLine
 			{name}
 			lunch={meal === 'lunch'}

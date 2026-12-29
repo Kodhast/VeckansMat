@@ -145,7 +145,7 @@
 
 <main>
 	{#if data.account}
-		{@const { name, email } = data.account}
+		{const { name, email } = $derived(data.account)}
 		<section class="kh-card account" aria-label="Konto">
 			<Avatar />
 			{#if name}<strong>{name}</strong>{/if}
@@ -178,7 +178,7 @@
 	</a>
 
 	<h2>Regler för varje vecka</h2>
-	<form method="POST" action="?/settings" use:enhance={sendChanged} bind:this={settingsForm}>
+	<form method="POST" action="?/settings" {@attach enhance(sendChanged)} bind:this={settingsForm}>
 		<label class="kh-field">
 			<textarea
 				class="kh-field__input"
@@ -290,7 +290,7 @@
 	</p>
 	<div class="kh-card rows">
 		{#each chains as chain (chain.chain)}
-			{@const label = chainLabel(chain.chain)}
+			{const label = $derived(chainLabel(chain.chain))}
 			<section class="chain" aria-label={label}>
 				<label class="kh-row kh-switch-row">
 					<span class="kh-row__text"><span class="kh-row__title">{label}</span></span>
