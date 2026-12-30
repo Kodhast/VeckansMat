@@ -591,6 +591,22 @@ describe('swapping a day', () => {
 		expect((await getWeek(db, WEEK)).rows[0].recipeId).toBe(id);
 	});
 
+	it('never swaps a dish saved with its tags for the same dish without them (#293)', async () => {
+		await addRecipe(db, 'Linssoppa');
+		const day = { ...MONDAY, text: 'Linssoppa [matlåda]', reason: 'Vegetariskt' };
+		const kept = [
+			{ text: 'Linssoppa', reason: 'Passar' },
+			{ text: 'Tacos', reason: 'Passar' }
+		];
+		await setWeekRow(db, WEEK, { ...day, alternatives: kept }, []);
+		expect((await swapRow(db, WEEK, MONDAY, vi.fn<Ask>()))?.text).toBe('Tacos');
+
+		// The same when the alternatives are used up and Claude is asked.
+		await setWeekRow(db, WEEK, day, []);
+		const ask = answering({ rows: [dinner(1, 'Linssoppa [matlåda]', [alt('Paj')])] });
+		expect((await swapRow(db, WEEK, MONDAY, ask))?.text).toBe('Paj');
+	});
+
 	it('asks Claude for new dishes when the alternatives are used up, never those passed on', async () => {
 		const kim = await createPerson(db, { name: 'Kim', requirements: '' });
 		await setWeekEaters(db, WEEK, [kim]);

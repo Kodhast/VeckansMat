@@ -82,20 +82,21 @@ export async function suggestMenu(request: MenuRequest, ask: Ask): Promise<Sugge
 	);
 	const { rows } = answer;
 
-	// What was passed on, is never wanted again, or was eaten too recently is left out even when
-	// Claude chooses it.
-	const excluded = new Set([
-		...[...(request.passedOn ?? []), ...request.neverSuggest].map(nameKey),
-		// Named as Claude saw them.
-		...request.dishes
-			.filter((dish) => notBefore(dish, request))
-			.map((dish) => nameKey(stripTags(dish.name)))
-	]);
 	const known = new Set(
 		[...request.dishes.map((dish) => dish.name), ...request.neverSuggest].map((name) =>
 			nameKey(stripTags(name))
 		)
 	);
+	// What was passed on, is never wanted again, or was eaten too recently is left out even when
+	// Claude chooses it.
+	const excluded = new Set([
+		...(request.passedOn ?? []).map((name) => nameKey(withoutTags(name, known))),
+		...request.neverSuggest.map(nameKey),
+		// Named as Claude saw them.
+		...request.dishes
+			.filter((dish) => notBefore(dish, request))
+			.map((dish) => nameKey(stripTags(dish.name)))
+	]);
 	const suggested: SuggestedRow[] = [];
 	// Dinners built on an offer so far: two at most, as the prompt asks.
 	let offerDinners = 0;
@@ -230,9 +231,15 @@ export async function swapRow(
 	const others = week.rows.filter((r) => !sameSlot(r, slot));
 	const passedOn = [...row.passedOn, row.text];
 	const [never, known] = await Promise.all([neverSuggested(db), recipeKeys(db)]);
+	// What was written before #293 may still have its tags in the name.
 	// An alternative passed on here, written on another day since, or voted never again, is passed over.
-	const taken = new Set([...passedOn, ...others.map((r) => r.text), ...never].map(nameKey));
-	// Alternatives kept before #293 may still have their tags in the name.
+	const taken = new Set(
+		[
+			...passedOn.map((name) => withoutTags(name, known)),
+			...others.map((r) => r.text),
+			...never
+		].map(nameKey)
+	);
 	let choices = row.alternatives
 		.map((c) => ({ ...c, text: withoutTags(c.text, known) }))
 		.filter((c) => c.text && !taken.has(nameKey(c.text)));
