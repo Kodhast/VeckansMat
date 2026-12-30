@@ -6,6 +6,7 @@ Det hushållet märker, en rad per ändring. Versionen höjs i PR:en som gör ä
 ## 0.34.5
 
 - Uppdaterade komponenter under huven. Inget ska se annorlunda ut eller fungera annorlunda (#271).
+- När Claude föreslår veckan hamnar rättens taggar inte längre i namnet, till exempel "[matlåda]". Dagen får er egen rätt med sitt recept, i stället för en ny tom (#293).
 
 ## 0.34.4
 

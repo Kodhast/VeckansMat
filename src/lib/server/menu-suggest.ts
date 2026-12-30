@@ -24,6 +24,7 @@ import {
 import { offerOf } from '../offers';
 import { daysAfter, hasLunch, notBefore, sameSlot, swedishToday, WEEK_DAYS } from '../weeks';
 import { currentOffers } from './db/offers';
+import { recipeKeys } from './db/recipes';
 
 /** Why there is no suggestion: Claude failed, or the month's cap for Claude is spent. */
 export class MenuSuggestError extends Error {
@@ -41,6 +42,16 @@ const MAX_OFFER_DINNERS = 2;
 
 /** A suggested day: the dish, why, and what to swap to. */
 export type SuggestedRow = Slot & Choice & { alternatives: Choice[] };
+
+/**
+ * A dish as Claude named it, without the tags the prompt lists after each name, which Claude now
+ * and then copies: "Linssoppa [matlåda]" (#293). A name that itself ends in brackets is kept when
+ * the household has the dish only by that name.
+ */
+function withoutTags(dish: string, known: Set<string>): string {
+	const name = dish.replace(/\s*\[[^[\]]*\]$/, '');
+	return known.has(nameKey(dish)) && !known.has(nameKey(name)) ? dish : name;
+}
 
 /** Asks Claude, and keeps each day it answered right even when another is not. */
 export async function suggestMenu(request: MenuRequest, ask: Ask): Promise<SuggestedRow[]> {
@@ -80,6 +91,7 @@ export async function suggestMenu(request: MenuRequest, ask: Ask): Promise<Sugge
 			.filter((dish) => notBefore(dish, request))
 			.map((dish) => nameKey(stripTags(dish.name)))
 	]);
+	const known = new Set(request.dishes.map((dish) => nameKey(stripTags(dish.name))));
 	const suggested: SuggestedRow[] = [];
 	// Dinners built on an offer so far: two at most, as the prompt asks.
 	let offerDinners = 0;
@@ -94,7 +106,7 @@ export async function suggestMenu(request: MenuRequest, ask: Ask): Promise<Sugge
 			// The offer Claude gave the number of, as it is kept with the dish. Only dinners have one.
 			const offer = slot.meal === 'dinner' ? offerOf(request.offers?.[Number(c?.offer) - 1]) : null;
 			const choice: Choice = {
-				text: answerText(c?.dish, 100),
+				text: withoutTags(answerText(c?.dish, 100), known),
 				reason: answerText(c?.reason, 60) || 'Förslag',
 				...(offer && { offer })
 			};
@@ -212,9 +224,13 @@ export async function swapRow(
 	if (!row || row.reason === null || row.done) return null;
 	const others = week.rows.filter((r) => !sameSlot(r, slot));
 	const passedOn = [...row.passedOn, row.text];
-	// An alternative written on another day since, or voted never again, is passed over.
-	const taken = new Set([...others.map((r) => r.text), ...(await neverSuggested(db))].map(nameKey));
-	let choices = row.alternatives.filter((c) => !taken.has(nameKey(c.text)));
+	const [never, known] = await Promise.all([neverSuggested(db), recipeKeys(db)]);
+	// An alternative passed on here, written on another day since, or voted never again, is passed over.
+	const taken = new Set([...passedOn, ...others.map((r) => r.text), ...never].map(nameKey));
+	// Alternatives kept before #293 may still have their tags in the name.
+	let choices = row.alternatives
+		.map((c) => ({ ...c, text: withoutTags(c.text, known) }))
+		.filter((c) => c.text && !taken.has(nameKey(c.text)));
 	if (!choices.length) {
 		const fresh = await request(db, week, [slot], others);
 		const [suggested] = await suggestMenu({ ...fresh, passedOn }, ask);
