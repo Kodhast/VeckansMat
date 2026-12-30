@@ -130,6 +130,85 @@ describe('asking Claude for a menu', () => {
 		]);
 	});
 
+	const inCollection = (name: string, tags: string[] = [], lastWeek: string | null = null) => ({
+		name,
+		tags,
+		timesEaten: 3,
+		lastWeek,
+		favourite: false,
+		category: null,
+		base: null
+	});
+
+	it('leaves out the tags Claude copied into a name, so the dish is the one there is (#293)', async () => {
+		const dishes = [
+			inCollection('Linssoppa', ['matlåda']),
+			inCollection('Tacos', ['fredag', 'matlåda'])
+		];
+		const ask = answering({
+			rows: [
+				dinner(1, 'Linssoppa [matlåda]', [
+					alt('Tacos [fredag, matlåda]'),
+					alt('tacos'),
+					alt('Svamppaj [vegetariskt]')
+				]),
+				// Nothing but the tags is no dish.
+				dinner(2, '[matlåda]', [alt('Fiskgratäng')])
+			]
+		});
+		expect(await suggestMenu(request({ dishes }), ask)).toMatchObject([
+			{ text: 'Linssoppa', alternatives: [{ text: 'Tacos' }, { text: 'Svamppaj' }] },
+			{ text: 'Fiskgratäng', alternatives: [] }
+		]);
+	});
+
+	it('leaves out a dish that rests, is passed on or never wanted, also with its tags (#293)', async () => {
+		const ask = answering({
+			rows: [
+				dinner(1, 'Linssoppa [matlåda]', [
+					alt('Tacos [fredag]'),
+					alt('Shakshuka [ägg]'),
+					alt('Paj')
+				])
+			]
+		});
+		const rows = await suggestMenu(
+			request({
+				dishes: [inCollection('Linssoppa', ['matlåda'], addWeeks(WEEK, -1))],
+				passedOn: ['Tacos'],
+				neverSuggest: ['Shakshuka']
+			}),
+			ask
+		);
+		expect(rows).toMatchObject([{ text: 'Paj', alternatives: [] }]);
+	});
+
+	it('keeps a name with brackets that the household has given a dish (#293)', async () => {
+		const ask = answering({ rows: [dinner(1, 'Gryta [mormors]', [])] });
+		const [row] = await suggestMenu(request({ dishes: [inCollection('Gryta [mormors]')] }), ask);
+		expect(row.text).toBe('Gryta [mormors]');
+	});
+
+	it('takes the dish without brackets when the household has both (#293)', async () => {
+		const ask = answering({ rows: [dinner(1, 'Gryta [matlåda]', [])] });
+		const dishes = [inCollection('Gryta', ['matlåda']), inCollection('Gryta [matlåda]')];
+		const [row] = await suggestMenu(request({ dishes }), ask);
+		expect(row.text).toBe('Gryta');
+	});
+
+	it('leaves out a dish never wanted again whose own name has brackets (#293)', async () => {
+		const ask = answering({ rows: [dinner(1, 'Gryta [mormors]', [alt('Paj')])] });
+		const [row] = await suggestMenu(request({ neverSuggest: ['Gryta [mormors]'] }), ask);
+		expect(row.text).toBe('Paj');
+	});
+
+	it('leaves out tags that run past the length a name is cut to (#293)', async () => {
+		const tags = Array.from({ length: 20 }, (_, i) => `tagg ${i}`).join(', ');
+		const ask = answering({ rows: [dinner(1, `Linssoppa [${tags}]`, [])] });
+		const [row] = await suggestMenu(request(), ask);
+		expect(row.text).toBe('Linssoppa');
+	});
+
 	it('never gives a dish eaten too recently, but lets a favourite come sooner', async () => {
 		const eaten = (name: string, lastWeek: string, favourite = false) => ({
 			name,
@@ -489,6 +568,43 @@ describe('swapping a day', () => {
 			alternatives: swap!.before.alternatives,
 			passedOn: []
 		});
+	});
+
+	it('leaves out the tags in an alternative kept from before (#293)', async () => {
+		const id = await addRecipe(db, 'Linssoppa');
+		await setWeekRow(
+			db,
+			WEEK,
+			{
+				...MONDAY,
+				text: 'Tacos',
+				reason: 'Fredagsmys',
+				alternatives: [
+					{ text: 'Tacos [fredag]', reason: 'Passar' },
+					{ text: '[matlåda]', reason: 'Passar' },
+					{ text: 'Linssoppa [matlåda]', reason: 'Passar' }
+				]
+			},
+			[]
+		);
+		expect((await swapRow(db, WEEK, MONDAY, vi.fn<Ask>()))?.text).toBe('Linssoppa');
+		expect((await getWeek(db, WEEK)).rows[0].recipeId).toBe(id);
+	});
+
+	it('never swaps a dish saved with its tags for the same dish without them (#293)', async () => {
+		await addRecipe(db, 'Linssoppa');
+		const day = { ...MONDAY, text: 'Linssoppa [matlåda]', reason: 'Vegetariskt' };
+		const kept = [
+			{ text: 'Linssoppa', reason: 'Passar' },
+			{ text: 'Tacos', reason: 'Passar' }
+		];
+		await setWeekRow(db, WEEK, { ...day, alternatives: kept }, []);
+		expect((await swapRow(db, WEEK, MONDAY, vi.fn<Ask>()))?.text).toBe('Tacos');
+
+		// The same when the alternatives are used up and Claude is asked.
+		await setWeekRow(db, WEEK, day, []);
+		const ask = answering({ rows: [dinner(1, 'Linssoppa [matlåda]', [alt('Paj')])] });
+		expect((await swapRow(db, WEEK, MONDAY, ask))?.text).toBe('Paj');
 	});
 
 	it('asks Claude for new dishes when the alternatives are used up, never those passed on', async () => {

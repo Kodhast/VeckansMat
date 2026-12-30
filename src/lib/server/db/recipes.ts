@@ -9,6 +9,12 @@ export function upsertRecipeStatement(db: D1Database, name: string): D1PreparedS
 		.bind(name.trim(), nameKey(name));
 }
 
+/** Every dish the household has, by its name's key. */
+export async function recipeKeys(db: D1Database): Promise<Set<string>> {
+	const { results } = await db.prepare('SELECT name_key AS key FROM recipe').all<{ key: string }>();
+	return new Set(results.map((r) => r.key));
+}
+
 export interface RecipeSummary {
 	id: number;
 	name: string;
