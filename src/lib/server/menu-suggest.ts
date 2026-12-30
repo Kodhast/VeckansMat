@@ -91,7 +91,11 @@ export async function suggestMenu(request: MenuRequest, ask: Ask): Promise<Sugge
 			.filter((dish) => notBefore(dish, request))
 			.map((dish) => nameKey(stripTags(dish.name)))
 	]);
-	const known = new Set(request.dishes.map((dish) => nameKey(stripTags(dish.name))));
+	const known = new Set(
+		[...request.dishes.map((dish) => dish.name), ...request.neverSuggest].map((name) =>
+			nameKey(stripTags(name))
+		)
+	);
 	const suggested: SuggestedRow[] = [];
 	// Dinners built on an offer so far: two at most, as the prompt asks.
 	let offerDinners = 0;
@@ -106,7 +110,8 @@ export async function suggestMenu(request: MenuRequest, ask: Ask): Promise<Sugge
 			// The offer Claude gave the number of, as it is kept with the dish. Only dinners have one.
 			const offer = slot.meal === 'dinner' ? offerOf(request.offers?.[Number(c?.offer) - 1]) : null;
 			const choice: Choice = {
-				text: withoutTags(answerText(c?.dish, 100), known),
+				// Cut last, so that a long list of tags is left out whole.
+				text: withoutTags(answerText(c?.dish, Infinity), known).slice(0, 100),
 				reason: answerText(c?.reason, 60) || 'Förslag',
 				...(offer && { offer })
 			};

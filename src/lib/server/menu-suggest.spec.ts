@@ -189,6 +189,26 @@ describe('asking Claude for a menu', () => {
 		expect(row.text).toBe('Gryta [mormors]');
 	});
 
+	it('takes the dish without brackets when the household has both (#293)', async () => {
+		const ask = answering({ rows: [dinner(1, 'Gryta [matlåda]', [])] });
+		const dishes = [inCollection('Gryta', ['matlåda']), inCollection('Gryta [matlåda]')];
+		const [row] = await suggestMenu(request({ dishes }), ask);
+		expect(row.text).toBe('Gryta');
+	});
+
+	it('leaves out a dish never wanted again whose own name has brackets (#293)', async () => {
+		const ask = answering({ rows: [dinner(1, 'Gryta [mormors]', [alt('Paj')])] });
+		const [row] = await suggestMenu(request({ neverSuggest: ['Gryta [mormors]'] }), ask);
+		expect(row.text).toBe('Paj');
+	});
+
+	it('leaves out tags that run past the length a name is cut to (#293)', async () => {
+		const tags = Array.from({ length: 20 }, (_, i) => `tagg ${i}`).join(', ');
+		const ask = answering({ rows: [dinner(1, `Linssoppa [${tags}]`, [])] });
+		const [row] = await suggestMenu(request(), ask);
+		expect(row.text).toBe('Linssoppa');
+	});
+
 	it('never gives a dish eaten too recently, but lets a favourite come sooner', async () => {
 		const eaten = (name: string, lastWeek: string, favourite = false) => ({
 			name,
@@ -561,6 +581,7 @@ describe('swapping a day', () => {
 				reason: 'Fredagsmys',
 				alternatives: [
 					{ text: 'Tacos [fredag]', reason: 'Passar' },
+					{ text: '[matlåda]', reason: 'Passar' },
 					{ text: 'Linssoppa [matlåda]', reason: 'Passar' }
 				]
 			},
