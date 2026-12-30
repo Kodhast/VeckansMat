@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { goto, invalidateAll } from '$app/navigation';
+	import { goto, refreshAll } from '$app/navigation';
 	import { navigating } from '$app/state';
 	import FormHeader from '#lib/FormHeader.svelte';
 	import { leaveForm } from '#lib/subview.ts';
@@ -19,12 +19,12 @@
 			if (result.type !== 'redirect') return update();
 			if (formElement.isConnected) {
 				// eslint-disable-next-line svelte/no-navigation-without-resolve -- the server's address
-				const home = () => goto(result.location, { replaceState: true });
+				const home = () => goto(result.location, { replace: true });
 				const underWay = leaveForm(history, home, navigating.complete);
 				if (!underWay) return;
 				await underWay;
 			}
-			return invalidateAll();
+			return refreshAll();
 		};
 
 	// A person is removed for good, so the dialog asks first (android-ui #118).

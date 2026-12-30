@@ -106,7 +106,7 @@
 		if (!saved.every(Boolean)) return;
 		if (navigation.type === 'popstate') history.go(navigation.delta);
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- a view already resolved
-		else if (navigation.to) goto(navigation.to.url, { replaceState: true });
+		else if (navigation.to) goto(navigation.to.url, { replace: true });
 	});
 
 	async function pick(item: { text: string }, product: CoopProduct | null) {
@@ -135,7 +135,7 @@
 
 	let review = $derived(`${resolve('/handla/genomgang')}?vecka=${data.weekStart}`);
 	// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above
-	const done = () => goBack(history, () => goto(review, { replaceState: true }));
+	const done = () => goBack(history, () => goto(review, { replace: true }));
 </script>
 
 <svelte:head>

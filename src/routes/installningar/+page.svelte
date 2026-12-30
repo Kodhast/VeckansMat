@@ -39,7 +39,7 @@
 		for (const key of [...formData.keys()]) if (!changed.includes(key)) formData.delete(key);
 		// Two taps in the same moment are sent together, with what each changed.
 		changed = [];
-		return async ({ update }) => update({ reset: false, invalidateAll: false });
+		return async ({ update }) => update({ reset: false, refreshAll: false });
 	};
 
 	async function save(...fields: string[]) {

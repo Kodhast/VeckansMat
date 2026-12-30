@@ -26,7 +26,7 @@
 		if (!stepBack) return;
 		event.preventDefault();
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- the views resolve it
-		leaveForm(history, () => goto(back, { replaceState: true }), navigating.complete);
+		leaveForm(history, () => goto(back, { replace: true }), navigating.complete);
 	}
 </script>
 
