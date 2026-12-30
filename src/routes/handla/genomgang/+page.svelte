@@ -108,9 +108,9 @@
 		// To Handla only by the arrow when the review was opened by itself, which it takes the place
 		// of; the products at Coop come back here.
 		else if (navigation.to) {
-			const replaceState = navigation.to.route.id === '/handla';
+			const replace = navigation.to.route.id === '/handla';
 			// eslint-disable-next-line svelte/no-navigation-without-resolve -- a view already resolved
-			goto(navigation.to.url, { replaceState });
+			goto(navigation.to.url, { replace });
 		}
 	});
 

@@ -11,7 +11,7 @@
 	function back(event: MouseEvent) {
 		event.preventDefault();
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- the view resolves it
-		goBack(history, () => goto(home, { replaceState: true }));
+		goBack(history, () => goto(home, { replace: true }));
 	}
 </script>
 

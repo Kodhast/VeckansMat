@@ -75,7 +75,7 @@
 			return;
 		}
 		return async ({ result, update }) => {
-			await update({ invalidateAll: false });
+			await update({ refreshAll: false });
 			if (result.type === 'success' && result.data?.added) {
 				const { id, name } = result.data.added as { id: number; name: string };
 				added.push({

@@ -21,8 +21,8 @@ sida eller vecka.
 ## Följder
 
 - En form action på plats svarar med den ändrade delen (till exempel veckans rader eller
-  listans varor), och sidan använder `use:enhance` med `invalidateAll: false` eller ett eget
-  anrop utan `invalidateAll()`.
+  listans varor), och sidan använder `use:enhance` med `refreshAll: false` eller ett eget
+  anrop utan `refreshAll()`.
 - Ett e2e-prov räknar sidans dataladdningar och kräver noll när något sparas på plats.
 - Medan något sparas varnar appen före att man lämnar sidan (#41), så inget går förlorat.
 - Sidan håller ett eget svar tills ny data kommer, vilket är lite mer kod per vy än att ladda

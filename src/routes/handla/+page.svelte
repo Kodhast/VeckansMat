@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { beforeNavigate, goto, invalidateAll, preloadCode } from '$app/navigation';
+	import { beforeNavigate, goto, refreshAll, preloadCode } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import AddItemSheet from '#lib/AddItemSheet.svelte';
 	import { onFabRequest } from '#lib/fabMenu.ts';
@@ -114,7 +114,7 @@
 			listErrors[weekStart] = result.data?.shoppingError as 'failed' | 'limit';
 		}
 		// A new list changes the whole page, so it loads again.
-		await invalidateAll();
+		await refreshAll();
 		delete makingWeeks[weekStart];
 	}
 

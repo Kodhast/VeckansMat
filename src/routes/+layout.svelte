@@ -5,7 +5,7 @@
 		beforeNavigate,
 		goto,
 		invalidate,
-		invalidateAll,
+		refreshAll,
 		onNavigate,
 		preloadData
 	} from '$app/navigation';
@@ -110,7 +110,7 @@
 	function loadIfNewDay() {
 		if (document.visibilityState !== 'visible' || swedishToday() === loadedOn) return;
 		loadedOn = swedishToday();
-		invalidateAll();
+		refreshAll();
 	}
 </script>
 
