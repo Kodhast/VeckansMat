@@ -36,7 +36,9 @@ avdelningarna.
   svarar.
 - **Valet hör till radens text** och minns till nästa lista. En rad med ändrad text är en annan rad.
   Ett val gjort för hand ändras aldrig av appen. En vara som inte längre syns på avdelningssidan
-  behåller sitt nummer men hamnar under "Titta extra på".
+  behåller sitt nummer men hamnar under "Titta extra på". Väljer hushållet den igen slipper det frågan
+  tills det byter vara (#309, ägarens ok 2027-01-01). Priset är det som senast lästes och står som
+  "gammalt pris" så länge varan inte syns, utan att vyn ber om att hämta nya.
 - **Priset är per förpackning, eller per kilo för lösvikt**, utan kampanjer. Ingen radsumma: då
   måste appen räkna ut antal förpackningar ur till exempel "2 msk olivolja".
 - **Erbjudanden visas som en etikett** under priset (#279), och följer inte med i texten som skickas:

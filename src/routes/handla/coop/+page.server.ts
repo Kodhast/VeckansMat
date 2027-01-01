@@ -32,7 +32,8 @@ export const actions: Actions = {
 		const item = itemKey(String(form.get('item') ?? ''));
 		if (!item || item.length > 200) error(400, 'Okänd vara');
 		const ean = String(form.get('ean') ?? '') || null;
-		if (!(await chooseByHand(env.DB, weekStart, item, ean, new Date())))
+		const isUnseen = form.get('unseen') === 'true';
+		if (!(await chooseByHand(env.DB, weekStart, item, ean, new Date(), isUnseen)))
 			return fail(404, { error: 'Varan finns inte längre hos Coop. Välj en annan.' });
 	}
 };

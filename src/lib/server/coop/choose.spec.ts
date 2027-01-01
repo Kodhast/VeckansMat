@@ -177,6 +177,81 @@ describe('choosing products', () => {
 		});
 	});
 
+	describe('a product no longer on Coop’s page (#309)', () => {
+		const RYE = '2000000000042';
+		const GONE = 'Syns inte längre på Coops sida';
+		const shown = async () => (await getCoopChoices(db, ['bröd'], WEEK, NOW))[0];
+		const rye = (price: string) => [{ ...productsNamed('Rågbröd skivat')[0], ean: RYE, price }];
+		/** Claude chose the rye bread, which then went from the page. */
+		beforeEach(async () => {
+			await chooseAll([bread], claude());
+			await saveDepartment(db, BROD, productsNamed('Limpa'), NOW);
+			expect(await shown()).toMatchObject({ reason: GONE, isUnseen: true });
+		});
+
+		it('can be kept, and is not asked about again', async () => {
+			expect(await chooseByHand(db, WEEK, 'bröd', RYE, NOW, true)).toBe(true);
+			const kept = {
+				product: { ean: RYE, name: 'Rågbröd skivat', price: '24,90 kr' },
+				reason: '',
+				byHand: true,
+				// The price is not this week's, but there is none to fetch.
+				isUnseen: true,
+				isOld: false
+			};
+			expect(await shown()).toMatchObject(kept);
+			expect(groupOf(await shown())).toBe('new');
+			await saveDepartment(db, BROD, productsNamed('Limpa'), NOW);
+			expect(await shown()).toMatchObject(kept);
+			expect((await chooseAll([bread], claude(), shop(), '2026-11-02')).at(-1)).toBe('done');
+		});
+
+		it('has the price of now when it is seen again, and stays kept', async () => {
+			await chooseByHand(db, WEEK, 'bröd', RYE, NOW, true);
+			await saveDepartment(db, BROD, rye('30 kr'), NOW);
+			expect(await shown()).toMatchObject({ product: { price: '30 kr' }, isUnseen: false });
+			await chooseByHand(db, WEEK, 'bröd', RYE, NOW, true);
+			await saveDepartment(db, BROD, productsNamed('Limpa'), NOW);
+			expect(await shown()).toMatchObject({ reason: '', isUnseen: true });
+		});
+
+		it('is asked about again once another has been chosen', async () => {
+			await chooseByHand(db, WEEK, 'bröd', RYE, NOW, true);
+			await saveDepartment(db, BROD, [...rye('30 kr'), ...productsNamed('Limpa')], NOW);
+			await chooseByHand(db, WEEK, 'bröd', productsNamed('Limpa')[0].ean, NOW);
+			await saveDepartment(db, BROD, rye('30 kr'), NOW);
+			expect(await shown()).toMatchObject({ product: { name: 'Limpa' }, reason: GONE });
+		});
+
+		it('is still asked about when it was chosen on a phone that had not seen it was gone', async () => {
+			expect(await chooseByHand(db, WEEK, 'bröd', RYE, NOW)).toBe(true);
+			expect(await shown()).toMatchObject({ reason: GONE, byHand: true });
+		});
+
+		it('can be changed to no product once kept', async () => {
+			await chooseByHand(db, WEEK, 'bröd', RYE, NOW, true);
+			expect(await chooseByHand(db, WEEK, 'bröd', null, NOW)).toBe(true);
+			expect(await shown()).toMatchObject({ product: null, isUnseen: false });
+		});
+
+		it('cannot be chosen for another item, nor another product not read', async () => {
+			expect(await chooseByHand(db, WEEK, 'gul lök', RYE, NOW)).toBe(false);
+			expect(await chooseByHand(db, WEEK, 'bröd', '9999999999999', NOW)).toBe(false);
+			expect(await shown()).toMatchObject({ product: { ean: RYE }, reason: GONE });
+		});
+	});
+
+	it('keeps a product chosen again before the new store is read, and says when it is not there', async () => {
+		await chooseAll([bread], claude());
+		const store = await shop().findStore('12345');
+		await saveCoopStore(db, '54321', { ...store, id: '900002' }, NOW);
+		const shown = async () => (await getCoopChoices(db, ['bröd'], WEEK, NOW))[0];
+		expect(await chooseByHand(db, WEEK, 'bröd', '2000000000042', NOW)).toBe(true);
+		expect(await shown()).toMatchObject({ reason: '', isOld: true, isUnseen: false });
+		await saveDepartment(db, BROD, productsNamed('Limpa'), NOW);
+		expect(await shown()).toMatchObject({ reason: 'Syns inte längre på Coops sida' });
+	});
+
 	it('is another item when its text is changed', async () => {
 		await chooseAll([bread], claude());
 		expect((await choicesOf([{ text: 'Knäckebröd', amount: null }])).size).toBe(0);
@@ -620,6 +695,11 @@ describe('the departments read', () => {
 		expect((await findProducts(db, '', ['formfranska'], 5))[0].offers).toEqual(offers);
 		// Read again, the choice has the offers of now.
 		await saveDepartment(db, BROD, [product], NOW);
+		expect(await chosen()).toEqual([]);
+		// And none from a store before, which does not have the department.
+		await saveDepartment(db, BROD, [{ ...product, offers }], NOW);
+		const store = await shop().findStore('12345');
+		await saveCoopStore(db, '54321', { ...store, id: '900002', departments: [] }, NOW);
 		expect(await chosen()).toEqual([]);
 	});
 

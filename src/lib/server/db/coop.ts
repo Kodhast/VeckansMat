@@ -70,7 +70,7 @@ export async function saveCoopStore(
 			),
 		db
 			.prepare(
-				`UPDATE coop_choice SET missing = 1
+				`UPDATE coop_choice SET missing = 1, offers = '[]'
 				 WHERE ean IS NOT NULL AND department NOT IN (SELECT value ->> 'path' FROM json_each(?))`
 			)
 			.bind(JSON.stringify(store.departments))
@@ -212,6 +212,8 @@ export interface SavedChoice {
 	/** Where the product was found. */
 	department: string | null;
 	missing: boolean;
+	/** Whether the household chose it again when it was missing. */
+	kept: boolean;
 	product: CoopProduct | null;
 }
 
@@ -220,17 +222,18 @@ export async function savedChoices(db: D1Database, items: string[] | null): Prom
 	const { results } = await db
 		.prepare(
 			`SELECT item, departments, looked, chosen_at AS chosenAt, week_start AS weekStart, origin, reason,
-			   department, missing, ${PRODUCT}
+			   department, missing, kept, ${PRODUCT}
 			 FROM coop_choice WHERE ?1 IS NULL OR item IN (SELECT value FROM json_each(?1))`
 		)
 		.bind(items && JSON.stringify(items))
 		.all<
-			Omit<SavedChoice, 'departments' | 'looked' | 'missing' | 'product'> &
+			Omit<SavedChoice, 'departments' | 'looked' | 'missing' | 'kept' | 'product'> &
 				Omit<ProductRow, 'ean'> & {
 					ean: string | null;
 					departments: string;
 					looked: string;
 					missing: number;
+					kept: number;
 				}
 		>();
 	return results.map(({ ean, name, brand, size, price, image, offers, ...row }) => ({
@@ -238,6 +241,7 @@ export async function savedChoices(db: D1Database, items: string[] | null): Prom
 		departments: JSON.parse(row.departments),
 		looked: JSON.parse(row.looked),
 		missing: Boolean(row.missing),
+		kept: Boolean(row.kept),
 		product: ean ? toProduct({ ean, name, brand, size, price, image, offers }) : null
 	}));
 }
@@ -263,10 +267,11 @@ export async function getCoopChoices(
 		.map((c) => ({
 			item: c.item,
 			product: c.product && toShow(c.product),
-			reason: c.missing ? 'Syns inte längre på Coops sida' : c.reason,
+			reason: c.missing && !c.kept ? 'Syns inte längre på Coops sida' : c.reason,
 			byHand: c.origin === 'hand',
 			isNew: c.weekStart === weekStart,
-			isOld: !!c.product && !c.missing && !isRead(c.department)
+			isOld: !!c.product && !c.missing && !isRead(c.department),
+			isUnseen: !!c.product && c.missing
 		}));
 }
 
@@ -331,30 +336,40 @@ export async function saveLooked(
 }
 
 /**
- * Saves the product the household chose for the item, or that it wants none. Answers false when
- * the product is not among those read.
+ * Saves the product the household chose for the item, or that it wants none. The one it already has
+ * can be chosen again when Coop's page no longer shows it (#309): it stays as it was last seen, and
+ * is no longer asked about if the household was told so, `isUnseen`. Answers false when the
+ * product is neither that nor among those read.
  */
 export async function chooseByHand(
 	db: D1Database,
 	weekStart: string,
 	item: string,
 	ean: string | null,
-	now: Date
+	now: Date,
+	isUnseen = false
 ): Promise<boolean> {
 	const { meta } = await db
 		.prepare(
 			`INSERT INTO coop_choice
-			   (item, chosen_at, week_start, origin, ean, department, name, brand, size, price, image, offers)
+			   (item, chosen_at, week_start, origin, ean, department, name, brand, size, price, image, offers,
+			    missing, kept)
 			 SELECT ?1, ?2, ?3, 'hand', p.ean, p.department, coalesce(p.name, ''), coalesce(p.brand, ''),
-			   coalesce(p.size, ''), coalesce(p.price, ''), p.image, coalesce(p.offers, '[]')
-			 FROM (SELECT 1) LEFT JOIN (SELECT * FROM coop_product WHERE ean = ?4 LIMIT 1) p
+			   coalesce(p.size, ''), coalesce(p.price, ''), p.image, coalesce(p.offers, '[]'),
+			   coalesce(p.missing, 0), coalesce(p.missing AND ?5, 0)
+			 FROM (SELECT 1) LEFT JOIN (
+			   SELECT ${PRODUCT}, department, 0 AS missing, 0 AS saved FROM coop_product WHERE ean = ?4
+			   UNION ALL
+			   SELECT ${PRODUCT}, department, missing, 1 FROM coop_choice WHERE item = ?1 AND ean = ?4
+			   ORDER BY saved LIMIT 1) p
 			 WHERE ?4 IS NULL OR p.ean IS NOT NULL
 			 ON CONFLICT (item) DO UPDATE SET chosen_at = excluded.chosen_at, origin = 'hand', reason = '',
 			   week_start = excluded.week_start, ean = excluded.ean, department = excluded.department,
 			   name = excluded.name, brand = excluded.brand, size = excluded.size, price = excluded.price,
-			   image = excluded.image, offers = excluded.offers, missing = 0`
+			   image = excluded.image, offers = excluded.offers, missing = excluded.missing,
+			   kept = excluded.kept OR (kept AND ean IS excluded.ean)`
 		)
-		.bind(item, now.toISOString(), weekStart, ean)
+		.bind(item, now.toISOString(), weekStart, ean, isUnseen ? 1 : 0)
 		.run();
 	return meta.changes > 0;
 }

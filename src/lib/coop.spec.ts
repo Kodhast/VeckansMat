@@ -27,6 +27,7 @@ const choice = (extra: Partial<CoopChoice> = {}): CoopChoice => ({
 	byHand: false,
 	isNew: true,
 	isOld: false,
+	isUnseen: false,
 	...extra
 });
 

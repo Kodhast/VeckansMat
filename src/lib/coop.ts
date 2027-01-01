@@ -51,6 +51,8 @@ export interface CoopChoice {
 	isNew: boolean;
 	/** The price is from a week before, or from the store before. */
 	isOld: boolean;
+	/** Coop's page no longer shows the product, so its price is as last seen and cannot be read again. */
+	isUnseen: boolean;
 }
 
 /** What an item's choice is known by. */
