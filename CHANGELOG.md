@@ -3,6 +3,10 @@
 Det hushållet märker, en rad per ändring. Versionen höjs i PR:en som gör ändringen
 (se `.claude/skills/release/SKILL.md`).
 
+## 0.34.8
+
+- Utan nät står appen och det du skrivit kvar, i stället för att Chromes sida om att nätet saknas visas. Den säger till när något inte går utan nät, och hämtar själv det nya när nätet är tillbaka (#302).
+
 ## 0.34.7
 
 - Appen står kvar om nätet försvinner precis när den öppnats. Förut kunde den bytas mot Chromes sida om att nätet saknas (#300).

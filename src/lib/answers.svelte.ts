@@ -27,9 +27,10 @@ export class Answers<T> {
 		return this.#byWeek[weekStart]?.value;
 	}
 
-	/** Forgets the answers, as when the page has loaded again. */
+	/** Forgets the answers and the failure, as when the page has loaded again. */
 	clear() {
 		this.#byWeek = {};
+		this.failed = false;
 	}
 
 	/** Posts to one of the actions, and keeps what it answered. */

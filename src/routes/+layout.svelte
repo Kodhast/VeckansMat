@@ -1,18 +1,12 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import {
-		afterNavigate,
-		beforeNavigate,
-		goto,
-		refreshAll,
-		onNavigate,
-		preloadData
-	} from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto, onNavigate, preloadData } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { sendIdentity } from '#lib/account.ts';
 	import { showSaved } from '#lib/savedAccount.svelte.ts';
 	import { isSaving } from '#lib/actions.ts';
+	import { loadAgain } from '#lib/connection.ts';
 	import '@kodhast/web-ui/tokens.css';
 	import '@kodhast/web-ui/kh.css';
 	import '#lib/tema.css';
@@ -21,7 +15,7 @@
 	import favicon from '#lib/assets/favicon.svg';
 	import Icon from '#lib/Icon.svelte';
 	import Snackbar from '#lib/Snackbar.svelte';
-	import { noteArrival, noteLeaving, transitionType } from '#lib/subview.ts';
+	import { noteArrival, noteLeaving, noteStayed, transitionType } from '#lib/subview.ts';
 	import { neighbour, swipeNav, type Direction } from '#lib/swipe.ts';
 	import { provideFabRequests } from '#lib/fabMenu.ts';
 	import { swedishToday } from '#lib/weeks.ts';
@@ -47,7 +41,11 @@
 	const paths = destinations.map((d) => d.href);
 	const swipe = swipeNav(
 		(direction: Direction) => neighbour(paths, page.url.pathname, direction),
-		(path) => goto(resolve(path)),
+		async (path) => {
+			await goto(resolve(path));
+			// Stopped, as without a connection: the view slides back where it came from.
+			if (page.url.pathname !== resolve(path)) throw new Error('The view did not change');
+		},
 		// Only ahead of time; the view loads again when it is gone to.
 		(path) => void preloadData(resolve(path)).catch(() => {})
 	);
@@ -73,12 +71,31 @@
 	// version; the snackbar and the row in Om read it from appUpdate.
 	onMount(listenForUpdate);
 
+	// Without a connection a view that is gone to, or a form that is sent, would leave the browser's
+	// own offline page or an error in place of what is written (#302). They are stopped instead, and
+	// a notice says why. Each one is a new notice, so it shows its full time.
+	let stopped = $state(0);
+	beforeNavigate(({ willUnload, cancel }) => {
+		if (willUnload || navigator.onLine) return;
+		cancel();
+		noteStayed();
+		stopped++;
+	});
+	function stopForm(event: SubmitEvent) {
+		const form = event.target as HTMLFormElement;
+		// A form that closes its dialog sends nothing.
+		if (form.method !== 'post' || navigator.onLine) return;
+		event.preventDefault();
+		event.stopPropagation();
+		stopped++;
+	}
+
 	// After a release, the next navigation loads the new version in full instead
 	// of mixing old and new code in a tab that stayed open. Om is the exception: it is where the row
 	// with Ladda om is, so it opens in place and says what is new.
 	// Nor while something is being saved, which a full load could come before.
 	beforeNavigate(({ willUnload, to }) => {
-		if (isSaving()) return;
+		if (isSaving() || !navigator.onLine) return;
 		if (appUpdate.version && !willUnload && to?.url && to.url.pathname !== resolve('/om')) {
 			location.href = to.url.href;
 		}
@@ -109,12 +126,14 @@
 	let loadedOn = swedishToday();
 	function loadIfNewDay() {
 		if (document.visibilityState !== 'visible' || swedishToday() === loadedOn) return;
+		// A form shows no week, and would lose what is written in it. The view after it loads anew.
+		if (document.querySelector('.form-page')) return;
 		loadedOn = swedishToday();
-		refreshAll();
+		loadAgain();
 	}
 </script>
 
-<svelte:document onvisibilitychange={loadIfNewDay} />
+<svelte:document onvisibilitychange={loadIfNewDay} onsubmitcapture={stopForm} />
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
@@ -168,6 +187,14 @@
 		</div>
 	{/if}
 </div>
+{#key stopped}
+	{#if stopped}
+		<Snackbar
+			text="Ingen anslutning. Försök igen när nätet är tillbaka."
+			onclose={() => (stopped = 0)}
+		/>
+	{/if}
+{/key}
 {#if appUpdate.version}
 	<div class="new-version">
 		<Snackbar

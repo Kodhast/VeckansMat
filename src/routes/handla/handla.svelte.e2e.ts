@@ -330,6 +330,39 @@ test('a list being made for one week leaves the other week alone', async ({ page
 	release();
 });
 
+test('without a connection making the list keeps the page, and loads when it is back', async ({
+	page,
+	context
+}) => {
+	await open(page, '/handla');
+	const make = page.getByRole('button', { name: 'Gör om listan från veckan' });
+	const item = page.getByRole('checkbox', { name: 'Kaffe' });
+	await expect(item).toBeVisible();
+
+	// None from the start: it says so, and the list stays.
+	await context.setOffline(true);
+	await make.click();
+	await expect(page.getByRole('alert')).toContainText('Kontrollera nätet');
+	await expect(item).toBeVisible();
+	const loaded = page.waitForResponse((r) => r.url().includes('__data.json'));
+	await context.setOffline(false);
+	await loaded;
+	await expect(page.getByRole('alert')).toHaveCount(0);
+
+	// Gone once the list is made: it shows when the connection is back.
+	await page.route('**/handla?/make', async (route) => {
+		const response = await route.fetch();
+		await context.setOffline(true);
+		await route.fulfill({ response });
+	});
+	const asked = page.waitForEvent('requestfailed', (r) => r.url().endsWith('/version.json'));
+	await make.click();
+	await asked;
+	await expect(page.getByRole('status').filter({ hasText: 'Claude gör listan' })).toBeVisible();
+	await context.setOffline(false);
+	await expect(item).toBeVisible();
+});
+
 test('an amount changed by hand asks when a new dish needs the item too', async ({ page }) => {
 	// The week the app does not open on, which no other test makes a list for.
 	const shown = shownWeek(null, swedishToday());
