@@ -212,6 +212,25 @@ describe('the week shopping list', () => {
 		]);
 	});
 
+	it('never gives an id out again, so a phone with the old list changes no other item', async () => {
+		await planWeek();
+		await makeFromRecipes();
+		const old = (await getShoppingList(db, WEEK)).map((item) => item.id);
+		await makeFromRecipes();
+		const list = await getShoppingList(db, WEEK);
+		expect(list).toHaveLength(old.length);
+		expect(list.filter((item) => old.includes(item.id))).toEqual([]);
+
+		for (const id of old) {
+			await setShoppingItemChecked(db, id, true);
+			await setShoppingItemText(db, id, 'Fel vara');
+			await setShoppingItemAmount(db, id, '9 st');
+			expect(await deleteShoppingItem(db, id)).toBeNull();
+		}
+		await deleteShoppingItems(db, old);
+		expect(await getShoppingList(db, WEEK)).toEqual(list);
+	});
+
 	it('takes items by hand, which can be ticked off, unticked and removed', async () => {
 		await addShoppingItem(db, WEEK, 'Kaffe');
 		await addShoppingItem(db, WEEK, '   ');

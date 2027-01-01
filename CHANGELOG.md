@@ -8,6 +8,7 @@ Det hushållet märker, en rad per ändring. Versionen höjs i PR:en som gör ä
 - Trycker du på "Gör om listan" direkt efter att du bockat av något väntar appen tills det är sparat. Förut kunde varan komma tillbaka som ej köpt (#305).
 - Byter du vara hos Coop två gånger i rad är det det sista valet som gäller (#305).
 - Priser från den förra butiken kan inte längre ligga kvar som veckans när postnumret ändrats mitt i en läsning. Stängs webbläsaren mitt i en läsning av Coop går resten att läsa direkt, i stället för först efter tio minuter (#305).
+- Görs listan om på en telefon kan en avbockning eller radering på en annan inte längre träffa fel vara (#306).
 
 ## 0.34.8
 
