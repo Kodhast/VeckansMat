@@ -421,3 +421,89 @@ test('of two quick choices the last one counts', async ({ page }) => {
 	await expect(row).toContainText('Formfranska');
 	await expect(page.getByRole('alert')).toHaveCount(0);
 });
+
+test('what the server learns after a choice was saved is shown', async ({ page }) => {
+	const bread = (name: string, reason: string) => ({
+		item: 'bröd',
+		product: { ean: '1', name, brand: '', size: '', price: '20 kr', offers: [], image: null },
+		reason,
+		byHand: true,
+		isNew: true,
+		isOld: false,
+		isUnseen: !!reason
+	});
+	// The first answer was on its way when the choice was made, the second came after it.
+	let release = () => {};
+	const chosen = new Promise<void>((done) => (release = done));
+	let releaseLast = () => {};
+	const looked = new Promise<void>((done) => (releaseLast = done));
+	let count = 0;
+	await page.route('**/handla/coop/valj', async (route) => {
+		const isFirst = ++count === 1;
+		await (isFirst ? chosen : looked);
+		await route.fulfill({
+			json: isFirst
+				? { step: 'read', left: 1, choices: [bread('Gammalt svar', '')] }
+				: { step: 'done', left: 0, choices: [bread('Rågbröd', 'Syns inte längre')] }
+		});
+	});
+	await open(page, `/handla/coop?vecka=${WEEK}`);
+	const row = page.getByRole('button', { name: 'Byt vara: Bröd' });
+	await row.click();
+	await sheet(page)
+		.getByRole('radio', { name: /Rågbröd/ })
+		.check();
+	await sheet(page).getByRole('button', { name: 'Välj' }).click();
+	await saved(page);
+	release();
+	await expect.poll(() => count).toBe(2);
+	await expect(row).toContainText('Rågbröd');
+	await expect(row).not.toContainText('Syns inte längre');
+	releaseLast();
+	await expect(row).toContainText('Syns inte längre');
+});
+
+test('a product the store no longer shows can be kept', async ({ page }) => {
+	await open(page, '/installningar');
+	const delivery = page.getByRole('region', { name: 'Coops hemleverans' });
+	await delivery.getByRole('button').first().click();
+	await sheet(page).getByRole('textbox', { name: 'Postnummer' }).fill('543 21');
+	await page.keyboard.press('Enter');
+	await expect(delivery).toContainText('Stora Coop Brödköping');
+
+	// Red onion was chosen for it in the store before; this one has only bread.
+	await open(page, `/handla/coop?vecka=${WEEK}`);
+	const row = page.getByRole('button', { name: 'Byt vara: Raketbränsle' });
+	const check = section(page, 'Titta extra på');
+	await expect(check).toContainText('Syns inte längre på Coops sida');
+	await expect(check).toContainText('Raketbränsle');
+	await row.click();
+	await expect(sheet(page).getByRole('radio', { name: /Röd lök/ })).toBeChecked();
+	await sheet(page).getByRole('button', { name: 'Välj' }).click();
+	await saved(page);
+	await expect(page.getByText(/finns inte längre/)).toHaveCount(0);
+	await expect(row).toContainText('4,50 kr, gammalt pris');
+	await expect(row).not.toContainText('Syns inte längre');
+
+	// The same once loaded again.
+	await open(page, `/handla/coop?vecka=${WEEK}`);
+	await expect(row).toContainText('4,50 kr, gammalt pris');
+	await expect(row).not.toContainText('Syns inte längre');
+
+	// The review tells of the old price, and does not ask for new ones.
+	await review(page);
+	const box = page.getByRole('region', { name: 'Varor hos Coop' });
+	await expect(box).toContainText('inte längre syns hos Coop');
+	await expect(box).not.toContainText('Hämta nya priser');
+
+	// It can still be changed to no product.
+	await open(page, `/handla/coop?vecka=${WEEK}`);
+	await row.click();
+	await sheet(page)
+		.getByRole('radio', { name: /Ingen vara/ })
+		.check();
+	await sheet(page).getByRole('button', { name: 'Välj' }).click();
+	await saved(page);
+	await expect(page.getByRole('alert')).toHaveCount(0);
+	await expect(row).toContainText('Skickas utan nummer och pris');
+});

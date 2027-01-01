@@ -17,7 +17,8 @@
 	}: {
 		item: Item | null;
 		choice: CoopChoice | undefined;
-		onpick: (item: Item, product: CoopProduct | null) => void;
+		/** `isUnseen` when it is the one chosen before, which Coop's page no longer shows. */
+		onpick: (item: Item, product: CoopProduct | null, isUnseen: boolean) => void;
 		onclose: () => void;
 	} = $props();
 
@@ -129,6 +130,19 @@
 			? 'Inget bland varorna appen har hämtat.'
 			: 'Inga förslag. Sök på något annat ord.';
 	});
+	/** The product Coop's page no longer shows, whose price is as last seen, unless it is found elsewhere. */
+	let unseen = $derived(
+		choice?.isUnseen && !found.some((p) => p.ean === choice.product?.ean)
+			? choice.product?.ean
+			: undefined
+	);
+
+	function pick() {
+		if (!shown || marked === undefined) return;
+		// As it was found, when it was, since the one marked may have an older price.
+		const product = found.find((p) => p.ean === marked?.ean) ?? marked;
+		onpick(shown, product, !!product && product.ean === unseen);
+	}
 	let canLook = $derived(phase === 'searched' && !!query.trim());
 </script>
 
@@ -188,7 +202,9 @@
 					<span class="kh-row__text">
 						<span class="kh-row__title">{product.name}</span>
 						<span class="kh-row__subtitle">
-							{detail(product)}<b>{product.price}</b>
+							{detail(product)}<b>{product.price}</b>{product.ean === unseen
+								? ', gammalt pris'
+								: ''}
 						</span>
 						<CoopOffer {product} />
 					</span>
@@ -217,7 +233,7 @@
 			type="button"
 			class="kh-btn kh-btn--primary kh-btn--block"
 			disabled={marked === undefined}
-			onclick={() => shown && marked !== undefined && onpick(shown, marked)}
+			onclick={pick}
 		>
 			Välj
 		</button>

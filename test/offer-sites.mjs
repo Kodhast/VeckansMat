@@ -273,6 +273,13 @@ export const coopDelivery = {
 	}
 };
 
+/** Another postcode's store, which has nothing but bread. */
+const coopBreadOnly = {
+	code: '900002',
+	name: 'Stora Coop Brödköping',
+	tree: { nodes: coopDelivery.tree.nodes.filter(({ name }) => name === 'Bröd') }
+};
+
 /**
  * What the made-up site answers at a path, which starts with the chain's host as offerSites() asks:
  * /www.willys.se/search/campaigns/offline?q=9001. Null for an address it does not have.
@@ -304,6 +311,7 @@ export function offerSite(path) {
 		}
 		// Likewise the shop: the store that delivers to a postcode, and a department's products.
 		if (at === '/postnummer/12345') return json(coopDelivery);
+		if (at === '/postnummer/54321') return json(coopBreadOnly);
 		const shelf = coopShelves[at.replace('/handla', '')];
 		if (shelf) return json({ results: { count: shelf.length, items: shelf } });
 	}

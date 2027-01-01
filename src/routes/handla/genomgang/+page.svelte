@@ -69,13 +69,23 @@
 				button: 'Hämta nya priser'
 			};
 		const [check, none] = [count('check'), count('none')];
+		// Their prices cannot be read again, so they are not fetched but told of.
+		const unseen = rows.filter((row) => choiceOf(row.text)?.isUnseen).length;
+		const details = [
+			check && none ? `${plural(none, 'vara', 'varor')} hittades inte hos Coop.` : '',
+			unseen && data.columns.includes('price')
+				? unseen === 1
+					? '1 pris är gammalt, eftersom varan inte längre syns hos Coop.'
+					: `${unseen} priser är gamla, eftersom varorna inte längre syns hos Coop.`
+				: ''
+		];
 		return {
 			title: check
 				? `${plural(check, 'vara', 'varor')} att titta extra på`
 				: none
 					? `${plural(none, 'vara', 'varor')} utan ${lacks}`
 					: `Alla varor har ${lacks}`,
-			detail: check && none ? `${plural(none, 'vara', 'varor')} hittades inte hos Coop.` : '',
+			detail: details.filter(Boolean).join(' '),
 			button: 'Se varorna hos Coop'
 		};
 	});

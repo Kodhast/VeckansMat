@@ -11,6 +11,7 @@ Det hushållet märker, en rad per ändring. Versionen höjs i PR:en som gör ä
 - Görs listan om på en telefon kan en avbockning eller radering på en annan inte längre träffa fel vara (#306).
 - Ändras ett recept efter att du bockat av något kommer nya ingredienser med när listan uppdateras. Förut kunde en saknas. Det som bockats av före den här versionen räknas som förut (#307).
 - "Hittades inte" hos Coop betyder nu att varan har letats efter överallt där den kan finnas. Gick en avdelning inte att läsa står varan under "Inte valda än" och prövas igen (#308).
+- En vara som inte längre syns på Coops sida går att behålla: tryck "Välj" på den, så frågar appen inte igen. Priset står som gammalt (#309).
 
 ## 0.34.8
 

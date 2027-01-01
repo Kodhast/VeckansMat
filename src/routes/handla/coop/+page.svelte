@@ -50,6 +50,7 @@
 		progress = 'Letar efter varorna …';
 		// So that a fault can never have the phone ask for ever.
 		for (let step = 0; step < 60; step++) {
+			const savedBefore = Object.entries(ownSaved);
 			const answer = await nextStep();
 			if (left.signal.aborted) return;
 			if ('error' in answer) {
@@ -57,6 +58,11 @@
 				break;
 			}
 			chosen = answer.choices;
+			// The answer has these, and knows if the product has gone from Coop's page since.
+			for (const [key, choice] of savedBefore) {
+				if (own[key] === choice) delete own[key];
+				if (ownSaved[key] === choice) delete ownSaved[key];
+			}
 			if (answer.step === 'done') break;
 			progress = answer.left
 				? `Läser Coops avdelningar, ${answer.left} kvar …`
@@ -111,8 +117,8 @@
 		else if (navigation.to) goto(navigation.to.url, { replace: true });
 	});
 
-	async function pick(item: { text: string }, product: CoopProduct | null) {
-		const saved = save(item, product);
+	async function pick(item: { text: string }, product: CoopProduct | null, isUnseen: boolean) {
+		const saved = save(item, product, isUnseen);
 		saving.push(saved);
 		await saved;
 		saving = saving.filter((other) => other !== saved);
@@ -122,13 +128,30 @@
 	 * Saves the choice after those made before it, or the one that came last to the server would
 	 * count. Answers whether it was saved, or was replaced by a later one, which answers for itself.
 	 */
-	async function save(item: { text: string }, product: CoopProduct | null): Promise<boolean> {
+	async function save(
+		item: { text: string },
+		product: CoopProduct | null,
+		isUnseen: boolean
+	): Promise<boolean> {
 		editing = null;
 		notSaved = null;
 		const key = itemKey(item.text);
-		own[key] = { item: key, product, reason: '', byHand: true, isNew: true, isOld: false };
+		own[key] = {
+			item: key,
+			product,
+			reason: '',
+			byHand: true,
+			isNew: true,
+			isOld: false,
+			isUnseen
+		};
 		const mine = own[key];
-		const fields = { weekStart: data.weekStart, item: key, ean: product?.ean ?? '' };
+		const fields = {
+			weekStart: data.weekStart,
+			item: key,
+			ean: product?.ean ?? '',
+			unseen: String(isUnseen)
+		};
 		// When the app is put away all are sent at once, or those still waiting could be lost.
 		const before = Promise.race([Promise.all(saving), putAway()]);
 		const result = await hold(
@@ -204,7 +227,9 @@
 							</span>
 							<span class="kh-row__subtitle">
 								{#if product}
-									{productText(product)} · <b>{product.price}</b>
+									{productText(product)} · <b>{product.price}</b>{choice?.isUnseen
+										? ', gammalt pris'
+										: ''}
 								{:else if choice?.byHand}
 									Skickas utan nummer och pris
 								{:else}
