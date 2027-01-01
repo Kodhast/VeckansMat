@@ -4,6 +4,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Rebases after pushes to main start CI again without changing the update. A PR that
+    # conflicts gets the label konflikt; comment "@dependabot rebase" on it.
+    rebase-strategy: disabled
     groups:
       # One PR per week for all minor and patch updates instead of one per package.
       minor-and-patch:
@@ -16,6 +19,9 @@ updates:
       # Stanna på 8 tills issue 236 är avgjort.
       - dependency-name: '@sveltejs/adapter-cloudflare'
         update-types: ['version-update:semver-major']
+      # Pinned to a git tag, which Dependabot has sorted wrong (v3.13.0 to v3.3.0, PR 205).
+      # Bumped by hand together with the change that needs it.
+      - dependency-name: '@kodhast/web-ui'
     commit-message:
       prefix: 'Beroenden'
 
@@ -23,6 +29,7 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    rebase-strategy: disabled
     groups:
       # The workflows use the actions together, so they are updated together.
       actions:
