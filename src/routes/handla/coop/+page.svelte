@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { postAction } from '#lib/actions.ts';
+	import { hold, postAction, putAway } from '#lib/actions.ts';
 	import BackButton from '#lib/BackButton.svelte';
 	import CoopLink from '#lib/CoopLink.svelte';
 	import CoopOffer from '#lib/CoopOffer.svelte';
@@ -29,6 +29,8 @@
 	let chosen = $derived(data.choices);
 	// Chosen here, shown before it is saved.
 	let own = $state<Record<string, CoopChoice>>({});
+	// The latest of them that was saved, which one that could not be saved goes back to.
+	const ownSaved: Record<string, CoopChoice> = {};
 	let choices = $derived(new Map([...byItem(chosen), ...Object.entries(own)]));
 	let groups = $derived(
 		GROUPS.map((group) => ({
@@ -116,16 +118,29 @@
 		saving = saving.filter((other) => other !== saved);
 	}
 
-	/** Answers whether it was saved. */
+	/**
+	 * Saves the choice after those made before it, or the one that came last to the server would
+	 * count. Answers whether it was saved, or was replaced by a later one, which answers for itself.
+	 */
 	async function save(item: { text: string }, product: CoopProduct | null): Promise<boolean> {
 		editing = null;
 		notSaved = null;
 		const key = itemKey(item.text);
 		own[key] = { item: key, product, reason: '', byHand: true, isNew: true, isOld: false };
+		const mine = own[key];
 		const fields = { weekStart: data.weekStart, item: key, ean: product?.ean ?? '' };
-		const result = await postAction('pick', fields, resolve('/handla/coop'));
-		if (result?.type === 'success') return true;
-		delete own[key];
+		// When the app is put away all are sent at once, or those still waiting could be lost.
+		const before = Promise.race([Promise.all(saving), putAway()]);
+		const result = await hold(
+			before.then(() => postAction('pick', fields, resolve('/handla/coop')))
+		);
+		if (result?.type === 'success') {
+			ownSaved[key] = mine;
+			return true;
+		}
+		if (own[key] !== mine) return true;
+		if (ownSaved[key]) own[key] = ownSaved[key];
+		else delete own[key];
 		notSaved =
 			result?.type === 'failure'
 				? String(result.data?.error)

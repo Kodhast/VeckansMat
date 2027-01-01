@@ -330,6 +330,41 @@ test('a list being made for one week leaves the other week alone', async ({ page
 	release();
 });
 
+test('the list is made once what was ticked off is saved', async ({ page }) => {
+	await open(page, '/handla');
+	const sent: string[] = [];
+	await page.route(/handla\?\/(check|make)$/, async (route) => {
+		const action = route.request().url().split('?/')[1];
+		if (action === 'check') await new Promise((done) => setTimeout(done, 500));
+		const response = await route.fetch();
+		sent.push(action);
+		await route.fulfill({ response });
+	});
+	const item = page.getByRole('checkbox', { name: 'Kaffe' });
+	await item.click();
+	await page.getByRole('button', { name: 'Gör om listan från veckan' }).click();
+	await expect(page.getByRole('status').filter({ hasText: 'Claude gör listan' })).toBeVisible();
+	await expect.poll(() => sent).toEqual(['check', 'make']);
+
+	// Not made at all when it could not be saved.
+	await page.route(/handla\?\/check$/, async (route) => {
+		await new Promise((done) => setTimeout(done, 300));
+		await route.abort();
+	});
+	await page.getByRole('button', { name: 'I korgen' }).click();
+	await item.click();
+	await page.getByRole('button', { name: 'Gör om listan från veckan' }).click();
+	await expect(page.getByRole('alert')).toContainText('Det gick inte att spara');
+	await expect(item).toBeChecked();
+	expect(sent).toEqual(['check', 'make']);
+
+	// Taken out again, as the tests after this one find it.
+	await page.unrouteAll();
+	await item.click();
+	await expect(item).not.toBeChecked();
+	await saved(page);
+});
+
 test('without a connection making the list keeps the page, and loads when it is back', async ({
 	page,
 	context

@@ -295,6 +295,23 @@ describe('choosing products', () => {
 		expect((await productsOf(db, [LOK])).size).toBe(0);
 	});
 
+	it.each([new CoopError('Coop svarade inte'), new StoreLostError(LOK)])(
+		'keeps nothing of it either when the reading then stops: %s',
+		async (stop) => {
+			await chooseStep(db, shop(), claude(), WEEK, [onion], NOW);
+			const store = await shop().findStore('12345');
+			const readDepartments = vi.fn<CoopShop['readDepartments']>(async (...args) => {
+				await saveCoopStore(db, '54321', { ...store, id: '900002' }, later(1));
+				await shop().readDepartments(...args);
+				throw stop;
+			});
+			const from = { ...shop(), readDepartments };
+			await chooseStep(db, from, claude(), WEEK, [onion], later(1)).catch(() => {});
+			expect(readDepartments).toHaveBeenCalledOnce();
+			expect((await productsOf(db, [LOK])).size).toBe(0);
+		}
+	);
+
 	it('says that a price is old the week after, and when the store is another', async () => {
 		await chooseAll([onion], claude());
 		const isOld = async (now: Date) => (await getCoopChoices(db, null, WEEK, now))[0].isOld;
