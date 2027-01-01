@@ -19,7 +19,7 @@ concurrency:
 jobs:
   conflicts:
     name: Merge-konflikter
-    # Dependabot PRs get a read-only token on pull_request, and Dependabot rebases itself.
+    # Dependabot PRs get a read-only token on pull_request. The push run covers them.
     if: github.event_name == 'push' || github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5
