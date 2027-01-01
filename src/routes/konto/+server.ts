@@ -1,9 +1,11 @@
-import { error } from '@sveltejs/kit';
+import { error, json } from '@sveltejs/kit';
 import { env } from 'cloudflare:workers';
-import { saveIdentity } from '#lib/server/account.ts';
+import { saveIdentity, shownAccount } from '#lib/server/account.ts';
+import { getAccount } from '#lib/server/db/account.ts';
 import type { RequestHandler } from './$types';
 
-/** Saves the name and Google picture from the identity Access gave the browser. */
+/** Saves the name and Google picture from the identity Access gave the browser, and answers with
+ * them as saved, so the page can show them without loading again. */
 export const POST: RequestHandler = async ({ request, locals }) => {
 	const email = locals.email;
 	if (!email) error(401);
@@ -17,5 +19,5 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		console.error('An identity that is not the account’s own was not saved');
 		error(400);
 	}
-	return new Response(null, { status: 204 });
+	return json(shownAccount(await getAccount(env.DB, email)));
 };

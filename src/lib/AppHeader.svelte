@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { version } from '$app/env';
 	import { resolve } from '$app/paths';
-	import { page } from '$app/state';
 	import { appUpdate } from './appUpdate.svelte.ts';
+	import { currentAccount } from './savedAccount.svelte.ts';
 
 	// The header of a main view (android-ui's AppHeader through web-ui's kh-header): the app's icon,
 	// name and version, the account at the right, the view's title with Kodhäst's dots, and a line
@@ -22,7 +22,7 @@
 	// the avatar, the menu under it, the question before Logga ut and the check for a new version.
 	// Logged in only when Access has given an account; Access itself logs out, so Logga ut leaves
 	// the app in full (no route matches, so SvelteKit does a native navigation).
-	let account = $derived(page.data.account);
+	let account = $derived(currentAccount());
 	let photo = $derived(
 		account?.picture ? `/konto/bild?v=${encodeURIComponent(account.picture)}` : undefined
 	);

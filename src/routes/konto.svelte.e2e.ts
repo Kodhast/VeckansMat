@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { assertSinglePrimaryAction } from '@kodhast/web-ui/prov.js';
-import { accountButton as account, fromAccountMenu, open } from '../../test/e2e';
+import { accountButton as account, countLoads, fromAccountMenu, open } from '../../test/e2e';
 
 // D-3: högst en primär handling (fylld knapp eller huvudknappen) synlig när varje prov är klart.
 test.afterEach(async ({ page }) => assertSinglePrimaryAction(page));
@@ -12,6 +12,7 @@ test.afterEach(async ({ page }) => assertSinglePrimaryAction(page));
 const run = Date.now();
 const ALEX = `alex-${run}@exempel.se`;
 const SAM = `sam-${run}@exempel.se`;
+const KIM = `kim-${run}@exempel.se`;
 const NOA = `noa-${run}@exempel.se`;
 
 const as = (email: string) => ({
@@ -120,19 +121,29 @@ test.describe('without a Google picture', () => {
 
 	test('logged in: a green dot online, a grey hollow ring offline', async ({ page, context }) => {
 		await identity(page, { email: SAM, name: 'Sam Exempel' });
-		// Once the name is saved, the page's data loads again. Offline before that is done, SvelteKit
-		// falls back to loading the whole page, which leaves the browser's own offline page. The name
-		// does not tell when: an earlier test may have saved it, and then it is there from the start.
-		const loadedAgain = page.waitForResponse((response) => response.url().includes('__data.json'));
 		await open(page, '/ratter');
 		await expect(account(page)).toHaveClass(/\bkh-avatar--online\b/);
-		await (await loadedAgain).finished();
-		await expect(page.locator('kh-account-menu')).toHaveAttribute('name', 'Sam Exempel');
+		// At once, while the name may still be on its way: the page stays (#300).
 		await context.setOffline(true);
 		await expect(account(page)).toHaveClass(/\bkh-avatar--offline\b/);
 		await expect(account(page)).toHaveAccessibleName('Konto och inställningar, ingen anslutning');
 		await context.setOffline(false);
 		await expect(account(page)).toHaveClass(/\bkh-avatar--online\b/);
+	});
+});
+
+test.describe('an account that is new', () => {
+	test.use(as(KIM));
+
+	test('the name shows once saved, without the page loading its data again', async ({ page }) => {
+		await identity(page, { email: KIM, name: 'Kim Exempel' });
+		const loads = countLoads(page);
+		await open(page, '/installningar');
+		const card = page.getByRole('region', { name: 'Konto' });
+		await expect(card).toContainText('Kim Exempel');
+		await expect(card.locator('.kh-avatar__circle')).toHaveText('KE');
+		// Such a load without a connection leaves the browser's own offline page (#300).
+		expect(loads()).toBe(0);
 	});
 });
 
