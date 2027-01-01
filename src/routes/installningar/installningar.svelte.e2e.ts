@@ -154,9 +154,11 @@ test('a save answered while the phone’s back is loading goes back once (#268)'
 	await page.getByRole('textbox', { name: 'Namn' }).fill('Alex');
 	const list = Promise.withResolvers<void>();
 	const save = Promise.withResolvers<void>();
+	const read = Promise.withResolvers<void>();
 	// The list is read before the person is saved, and both are answered late.
 	await page.route('**/installningar/__data.json*', async (route) => {
 		const response = await route.fetch();
+		read.resolve();
 		await list.promise;
 		await route.fulfill({ response });
 	});
@@ -170,14 +172,16 @@ test('a save answered while the phone’s back is loading goes back once (#268)'
 	const sent = page.waitForRequest((request) => request.method() === 'POST');
 	await page.getByRole('button', { name: 'Spara' }).click();
 	await sent;
-	const loading = page.waitForRequest('**/installningar/__data.json*');
 	await page.evaluate(() => history.back());
-	await loading;
+	// Read by now, so the person shows only once the list has loaded again after the save.
+	await read.promise;
 	const answered = page.waitForResponse((response) => response.request().method() === 'POST');
 	save.resolve();
 	await (await answered).finished();
 	list.resolve();
 	await expect(page.locator('a.kh-row', { hasText: 'Alex' })).toBeVisible();
+	// The list is fetched again below, and a fetch still under way would fail the next test.
+	await page.unrouteAll({ behavior: 'wait' });
 	await leadsToHandla(page);
 });
 
