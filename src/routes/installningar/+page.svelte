@@ -10,6 +10,7 @@
 	import StorePicker from '#lib/StorePicker.svelte';
 	import TextListColumns from '#lib/TextListColumns.svelte';
 	import { postAction } from '#lib/actions.ts';
+	import { connected } from '#lib/connection.ts';
 	import { LUNCHBOX_EXTRA_CHOICES, MAX_NEW_DISHES, MAX_REPEAT_WEEKS } from '#lib/household.ts';
 	import {
 		chainLabel,
@@ -44,6 +45,14 @@
 		changed = [];
 		return async ({ update }) => update({ reset: false, refreshAll: false });
 	};
+
+	// What was tapped without a connection was stopped by the layout, so it is sent when it is back.
+	async function sendStopped() {
+		if (!changed.length) return;
+		await connected();
+		// Sent with a later tap meanwhile, or the page is left.
+		if (changed.length) settingsForm?.requestSubmit();
+	}
 
 	async function save(...fields: string[]) {
 		changed = [...changed, ...fields];
@@ -137,8 +146,7 @@
 	}
 </script>
 
-<!-- What was tapped without a connection was not sent (the layout stops it), so it is sent now. -->
-<svelte:window ononline={() => changed.length && settingsForm.requestSubmit()} />
+<svelte:window ononline={sendStopped} />
 
 <svelte:head>
 	<title>Inställningar – Veckans mat</title>
