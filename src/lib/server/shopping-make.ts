@@ -13,6 +13,7 @@ import {
 import { getSettings } from './db/household';
 import { getWeek } from './db/menus';
 import {
+	lineAt,
 	saveShoppingList,
 	weekDishes,
 	type NewShoppingItem,
@@ -146,7 +147,7 @@ export const recipeLines = (dishes: WeekDish[]): NewShoppingItem[] =>
 							text: raw,
 							amount: null,
 							section: dish.name,
-							lines: [{ recipeId: dish.id, position }]
+							lines: [lineAt(dish.id, dish.ingredients, position)]
 						}
 					]
 				: []
@@ -174,15 +175,17 @@ export async function makeShoppingListWithClaude(
 		throw e;
 	}
 	const { items, guesses } = answer;
+	// With the guesses in them, since the lines Claude guessed are saved together with the list.
+	const made = dishes.map((d, i) => ({ ...d, ingredients: guesses.get(i) ?? d.ingredients }));
 	await saveShoppingList(db, weekStart, {
 		origin: 'claude',
 		items: items.map(({ lines, ...item }) => ({
 			...item,
-			lines: lines.map(([dish, position]) => ({ recipeId: dishes[dish].id, position }))
+			lines: lines.map(([dish, line]) => lineAt(made[dish].id, made[dish].ingredients, line))
 		})),
 		guesses: [...guesses].map(([i, ingredients]) => ({ recipeId: dishes[i].id, ingredients })),
-		// The list is made from the dishes with the guesses in them. A change to the week while Claude
-		// was making it is not, so the page offers to update the list.
-		basis: basisOf(dishes.map((d, i) => ({ ...d, ingredients: guesses.get(i) ?? d.ingredients })))
+		// A change to the week while Claude was making the list is not in it, so the page offers to
+		// update the list.
+		basis: basisOf(made)
 	});
 }

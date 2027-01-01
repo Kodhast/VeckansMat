@@ -809,6 +809,41 @@ test('the list is sent with the columns chosen in Inställningar, in their order
 	await saved(page);
 });
 
+test('a line added above what is in the basket is on the list once it is updated', async ({
+	page
+}) => {
+	// The made-up Claude lists the first line of each dish.
+	const first = page.getByRole('checkbox', { name: 'Till fiskgratäng' });
+	await open(page, '/handla');
+	await first.click();
+	await expect(first).toBeHidden();
+
+	await open(page, '/ratter/1/redigera');
+	const ingredients = page.getByLabel('Ingredienser');
+	const lines = await ingredients.inputValue();
+	await ingredients.fill(`1 purjolök\n${lines}`);
+	await page.getByRole('button', { name: 'Spara' }).click();
+	await expect(page.getByText('1 purjolök')).toBeVisible();
+
+	await open(page, '/handla');
+	await page.getByRole('button', { name: 'Uppdatera listan' }).click();
+	await expect(first).toBeVisible();
+	await expect(first).not.toBeChecked();
+
+	// Ticked off too, the same lines in another order bring nothing back.
+	await first.click();
+	await expect(first).toBeHidden();
+	await open(page, '/ratter/1/redigera');
+	await ingredients.fill(`${lines}\n1 purjolök`);
+	await page.getByRole('button', { name: 'Spara' }).click();
+	await expect(page.getByText('1 purjolök')).toBeVisible();
+	await open(page, '/handla');
+	const update = page.getByRole('button', { name: 'Uppdatera listan' });
+	await update.click();
+	await expect(update).toHaveCount(0);
+	await expect(first).toBeHidden();
+});
+
 test('nothing left to buy has no button to send it', async ({ page }) => {
 	await open(page, '/handla');
 	const unticked = page.locator('.kh-check:not(:checked)');

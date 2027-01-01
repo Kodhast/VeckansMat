@@ -7,7 +7,13 @@ import { SHOPPING_PROMPT, SHOPPING_SCHEMA, shoppingContent } from './claude/shop
 import { createPerson, saveSettings } from './db/household';
 import { moveRow, setWeekEaters, setWeekRow } from './db/menus';
 import { findRecipeByName, getRecipe, guessIngredientsStatements } from './db/recipes';
-import { getShoppingBasis, getShoppingList, type ShoppingItem, type WeekDish } from './db/shopping';
+import {
+	getShoppingBasis,
+	getShoppingList,
+	setShoppingItemChecked,
+	type ShoppingItem,
+	type WeekDish
+} from './db/shopping';
 import {
 	askShoppingList,
 	listChanged,
@@ -61,8 +67,8 @@ describe('the plan for the week shopping', () => {
 	it('keeps a recipe line at its place in the dish past a blank line', () => {
 		const dish = { id: 7, name: 'Soppa', ingredients: ['1 lök', ' ', '2 morötter'] } as WeekDish;
 		expect(recipeLines([dish]).map((item) => [item.text, item.lines])).toEqual([
-			['1 lök', [{ recipeId: 7, position: 0 }]],
-			['2 morötter', [{ recipeId: 7, position: 2 }]]
+			['1 lök', [{ recipeId: 7, position: 0, raw: '1 lök', repeat: 0 }]],
+			['2 morötter', [{ recipeId: 7, position: 2, raw: '2 morötter', repeat: 0 }]]
 		]);
 	});
 
@@ -223,6 +229,22 @@ describe('making the list with Claude', () => {
 		await db.batch(guessIngredientsStatements(db, id, ['3 ägg', '6 dl mjölk']));
 		await db.batch(guessIngredientsStatements(db, id, ['4 ägg', '8 dl mjölk', 'Smör']));
 		expect((await getRecipe(db, id))!.ingredients).toEqual(['4 ägg', '8 dl mjölk', 'Smör']);
+	});
+
+	it('knows the guessed lines again by their text once the dish is changed', async () => {
+		await planWeek();
+		await makeShoppingListWithClaude(db, WEEK, answering(ANSWER));
+		const flour = (await getShoppingList(db, WEEK)).find((i) => i.text === 'Vetemjöl')!;
+		await setShoppingItemChecked(db, flour.id, true);
+
+		// The flour, third among the guessed lines, is now first, with butter in its old place.
+		const { id } = (await findRecipeByName(db, 'Pannkakor'))!;
+		const guessed = (await getRecipe(db, id))!.ingredients;
+		await giveIngredients(db, 'Pannkakor', [guessed[2], guessed[1], 'Smör']);
+		await reason(makeShoppingListWithClaude(db, WEEK, failing(new ClaudeLimitError())));
+		const toBuy = (await getShoppingList(db, WEEK)).filter((i) => !i.checked).map((i) => i.text);
+		expect(toBuy).toContain('Smör');
+		expect(toBuy).not.toContain(guessed[2]);
 	});
 
 	it('makes the list of the recipe lines when Claude cannot, and says why', async () => {
