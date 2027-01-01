@@ -120,10 +120,13 @@ test.describe('without a Google picture', () => {
 
 	test('logged in: a green dot online, a grey hollow ring offline', async ({ page, context }) => {
 		await identity(page, { email: SAM, name: 'Sam Exempel' });
+		// Once the name is saved, the page's data loads again. Offline before that is done, SvelteKit
+		// falls back to loading the whole page, which leaves the browser's own offline page. The name
+		// does not tell when: an earlier test may have saved it, and then it is there from the start.
+		const loadedAgain = page.waitForResponse((response) => response.url().includes('__data.json'));
 		await open(page, '/ratter');
 		await expect(account(page)).toHaveClass(/\bkh-avatar--online\b/);
-		// The name is saved and the page's data loaded again only after the page has loaded; offline
-		// before then, the name never comes, or the data cannot load (#225).
+		await (await loadedAgain).finished();
 		await expect(page.locator('kh-account-menu')).toHaveAttribute('name', 'Sam Exempel');
 		await context.setOffline(true);
 		await expect(account(page)).toHaveClass(/\bkh-avatar--offline\b/);
