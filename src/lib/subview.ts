@@ -32,6 +32,15 @@ export function noteArrival({ type, delta }: { type: string; delta?: number }) {
 	if (type === 'enter') stepsBack = 0;
 	else if (type === 'popstate') stepsBack = Math.max(0, stepsBack + (delta ?? -1));
 	else if (!replacing) stepsBack++;
+	settled();
+}
+
+/** After a navigation that was stopped: the view is not being left any more. */
+export function noteStayed() {
+	settled();
+}
+
+function settled() {
 	replacing = false;
 	leaving = undefined;
 	arrived();

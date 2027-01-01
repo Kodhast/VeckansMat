@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { goto, refreshAll } from '$app/navigation';
+	import { goto } from '$app/navigation';
 	import { navigating } from '$app/state';
+	import { loadAgain } from '#lib/connection.ts';
 	import FormHeader from '#lib/FormHeader.svelte';
 	import { leaveForm } from '#lib/subview.ts';
 	import type { PageProps, SubmitFunction } from './$types';
@@ -24,7 +25,7 @@
 				if (!underWay) return;
 				await underWay;
 			}
-			return refreshAll();
+			return loadAgain();
 		};
 
 	// A person is removed for good, so the dialog asks first (android-ui #118).

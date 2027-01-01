@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { beforeNavigate, goto, refreshAll, preloadCode } from '$app/navigation';
+	import { beforeNavigate, goto, preloadCode } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import AddItemSheet from '#lib/AddItemSheet.svelte';
+	import { loadAgain } from '#lib/connection.ts';
 	import { onFabRequest } from '#lib/fabMenu.ts';
 	import FoldCard from '#lib/FoldCard.svelte';
 	import Icon from '#lib/Icon.svelte';
@@ -113,8 +114,10 @@
 		if (result?.type === 'failure') {
 			listErrors[weekStart] = result.data?.shoppingError as 'failed' | 'limit';
 		}
-		// A new list changes the whole page, so it loads again.
-		await refreshAll();
+		// A new list changes the whole page, so it loads again. Without an answer the page says so at
+		// once, and loads when there is a connection, since the list may have been made.
+		const loaded = loadAgain();
+		if (result) await loaded;
 		delete makingWeeks[weekStart];
 	}
 
