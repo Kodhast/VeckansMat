@@ -613,6 +613,55 @@ test('two phones change different items without undoing each other', async ({ pa
 	await expect(page.getByRole('button', { name: 'Ändra mängd: Blåbär' })).toHaveText('6 st');
 });
 
+test('a phone with the list from before it was made again ticks off no other item', async ({
+	page,
+	context
+}) => {
+	const lentils = 'Till linsgryta i handlaprovet';
+	const makeAgain = async () => {
+		await open(page, '/handla');
+		await page.getByRole('button', { name: 'Gör om listan från veckan' }).click();
+		const status = page.getByRole('status').filter({ hasText: 'Claude gör listan' });
+		await expect(status).toBeVisible();
+		await expect(status).toBeHidden();
+	};
+	const moveLentils = async (from: string, to: string) => {
+		// Chrome sends no touches to a page behind another.
+		await page.bringToFront();
+		await open(page, '/');
+		await holdAndDrag(
+			page,
+			page.getByRole('button', { name: `Middag ${from}: Linsgryta i handlaprovet` }),
+			page.getByRole('button', { name: new RegExp(`^Middag ${to}:`) })
+		);
+		await expect(
+			page.getByRole('button', { name: `Middag ${to}: Linsgryta i handlaprovet` })
+		).toBeVisible();
+	};
+	// Made again first, so that the week's items were the last ones added. Then the dishes are eaten
+	// in another order, which puts another item in the lentils' place.
+	await makeAgain();
+	const other = await context.newPage();
+	await open(other, '/handla');
+	await moveLentils('måndag', 'onsdag');
+	await makeAgain();
+	await reload(page);
+	const list = await page.getByRole('main').ariaSnapshot();
+
+	// The item is gone, so nothing is ticked off, and the answer shows the new list.
+	const answer = other.waitForResponse(/handla\?\/check$/);
+	await other.getByRole('checkbox', { name: lentils }).click();
+	await answer;
+	await saved(other);
+	await expect(other.getByRole('checkbox', { name: lentils })).toBeVisible();
+	await expect(other.getByRole('checkbox', { name: lentils })).not.toBeChecked();
+	await reload(page);
+	expect(await page.getByRole('main').ariaSnapshot()).toBe(list);
+
+	// Back, as the tests after this one find the week.
+	await moveLentils('onsdag', 'måndag');
+});
+
 test('a slow answer does not undo a later change to another item', async ({ page }) => {
 	await review(page);
 	const blueberries = page.getByRole('button', { name: 'Ändra mängd: Blåbär' });
