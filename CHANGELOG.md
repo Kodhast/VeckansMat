@@ -3,6 +3,10 @@
 Det hushållet märker, en rad per ändring. Versionen höjs i PR:en som gör ändringen
 (se `.claude/skills/release/SKILL.md`).
 
+## 0.34.7
+
+- Appen står kvar om nätet försvinner precis när den öppnats. Förut kunde den bytas mot Chromes sida om att nätet saknas (#300).
+
 ## 0.34.6
 
 - Städat under huven inför nästa stora version av SvelteKit. Inget ska se annorlunda ut eller fungera annorlunda (#295).

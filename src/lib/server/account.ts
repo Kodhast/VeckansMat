@@ -1,3 +1,4 @@
+import type { ShownAccount } from '../account';
 import { saveAccount, type Picture, type StoredAccount } from './db/account';
 
 // Who is logged in comes from Cloudflare Access, which stands in front of the whole app
@@ -25,6 +26,14 @@ export function isStale(fetchedAt: string, now: Date): boolean {
  */
 export function needsRefresh(stored: StoredAccount | null, now: Date): boolean {
 	return !stored || !stored.hasPicture || isStale(stored.fetchedAt, now);
+}
+
+/** What the app shows of the account. */
+export function shownAccount(stored: StoredAccount | null): ShownAccount {
+	return {
+		name: stored?.name ?? null,
+		picture: stored?.hasPicture ? stored.fetchedAt : null
+	};
 }
 
 /**

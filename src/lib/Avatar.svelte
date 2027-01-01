@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { page } from '$app/state';
+	import { currentAccount } from './savedAccount.svelte.ts';
 
 	// The logged-in account as in web-ui's kh-avatar (android-ui's AccountAvatar): two initials on
 	// primaryContainer ("Anna Berg" is AB, "Mats" is M) with its Google picture on top. Larger than
 	// the one in the header, for the account card in Inställningar.
-	let account = $derived(page.data.account);
+	let account = $derived(currentAccount());
 	let src = $derived(
 		account?.picture ? `/konto/bild?v=${encodeURIComponent(account.picture)}` : null
 	);

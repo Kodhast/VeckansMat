@@ -4,7 +4,6 @@
 		afterNavigate,
 		beforeNavigate,
 		goto,
-		invalidate,
 		refreshAll,
 		onNavigate,
 		preloadData
@@ -12,6 +11,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { sendIdentity } from '#lib/account.ts';
+	import { showSaved } from '#lib/savedAccount.svelte.ts';
 	import { isSaving } from '#lib/actions.ts';
 	import '@kodhast/web-ui/tokens.css';
 	import '@kodhast/web-ui/kh.css';
@@ -53,11 +53,11 @@
 	);
 
 	// The name and Google picture are fetched once a week, after the page has loaded, and shown
-	// once saved, without anything else on the page loading again.
+	// once saved, without the page's data loading again.
 	onMount(() => {
 		if (page.data.account?.refresh) {
 			sendIdentity().then((saved) => {
-				if (saved) invalidate('app:account');
+				if (saved) showSaved(saved);
 			});
 		}
 	});

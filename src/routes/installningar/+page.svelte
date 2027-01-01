@@ -19,10 +19,13 @@
 		type ChainState,
 		type StoreChoice
 	} from '#lib/offers.ts';
+	import { currentAccount } from '#lib/savedAccount.svelte.ts';
 	import { weeksText } from '#lib/weeks.ts';
 	import type { PageProps, SubmitFunction } from './$types';
 
 	let { data, form }: PageProps = $props();
+
+	let account = $derived(currentAccount());
 
 	// Shown at once when tapped, and saved right after.
 	let newDishes = $derived(data.settings.newDishesPerWeek);
@@ -144,8 +147,8 @@
 </header>
 
 <main>
-	{#if data.account}
-		{const { name, email } = $derived(data.account)}
+	{#if account}
+		{const { name, email } = $derived(account)}
 		<section class="kh-card account" aria-label="Konto">
 			<Avatar />
 			{#if name}<strong>{name}</strong>{/if}
