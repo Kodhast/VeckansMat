@@ -126,8 +126,6 @@
 	let loadedOn = swedishToday();
 	function loadIfNewDay() {
 		if (document.visibilityState !== 'visible' || swedishToday() === loadedOn) return;
-		// A form shows no week, and would lose what is written in it. The view after it loads anew.
-		if (document.querySelector('.form-page')) return;
 		loadedOn = swedishToday();
 		loadAgain();
 	}

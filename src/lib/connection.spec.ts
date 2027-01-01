@@ -6,9 +6,12 @@ vi.mock('$app/navigation', () => ({ refreshAll }));
 import { loadAgain } from './connection';
 
 let events: EventTarget;
+let form: object | null;
 beforeEach(() => {
 	vi.useFakeTimers();
 	refreshAll.mockClear();
+	form = null;
+	vi.stubGlobal('document', { querySelector: () => form });
 	events = new EventTarget();
 	vi.stubGlobal('addEventListener', events.addEventListener.bind(events));
 	vi.stubGlobal('removeEventListener', events.removeEventListener.bind(events));
@@ -53,4 +56,13 @@ it('asks again after a while, when the phone says nothing', async () => {
 	await vi.advanceTimersByTimeAsync(10_000);
 	await loaded;
 	expect(fetch).toHaveBeenCalledTimes(3);
+});
+
+it('leaves a form that was opened meanwhile alone', async () => {
+	vi.stubGlobal('fetch', vi.fn(async () => new Response()).mockImplementationOnce(fails));
+	const loaded = loadAgain();
+	form = {};
+	await vi.advanceTimersByTimeAsync(10_000);
+	await loaded;
+	expect(refreshAll).not.toHaveBeenCalled();
 });

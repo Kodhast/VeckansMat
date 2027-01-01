@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { accountButton, countLoads, open, swipeAt } from '../../test/e2e';
+import { accountButton, countLoads, fromFabMenu, open, swipeAt } from '../../test/e2e';
 
 // Without a connection the app stays as it is, with what is written, instead of giving way to the
 // browser's own offline page (#302).
@@ -34,26 +34,42 @@ test('a new day without a connection keeps the page, and loads it when the conne
 	await expect(tab(page, 'Veckan')).toBeVisible();
 });
 
+/** Lets the server not answer until `back` is called, while the phone says it is online. */
+async function silentServer(page: Page) {
+	let silent = true;
+	await page.route('**/version.json', (route) => (silent ? route.abort() : route.continue()));
+	return () => (silent = false);
+}
+
 test('a new day asks the server again when it did not answer', async ({ page }) => {
 	await openYesterday(page, '/');
 	const loads = countLoads(page);
-	await page.route('**/version.json', (route) => route.abort(), { times: 1 });
+	const back = await silentServer(page);
 	const asked = page.waitForEvent('requestfailed', (r) => r.url().endsWith('/version.json'));
 	await wake(page);
 	await asked;
 	expect(loads()).toBe(0);
+	back();
 	await page.clock.runFor(10_000);
 	await expect.poll(loads).toBe(1);
 });
 
-test('a new day keeps what is written in a form', async ({ page }) => {
-	await openYesterday(page, '/ratter/ny');
-	const loads = countLoads(page);
+test('a form opened while the server does not answer keeps what is written', async ({ page }) => {
+	await openYesterday(page, '/');
+	const back = await silentServer(page);
+	const asked = page.waitForEvent('requestfailed', (r) => r.url().endsWith('/version.json'));
+	await wake(page);
+	await asked;
+	await fromFabMenu(page, 'Ny rätt');
 	const field = page.getByLabel('Länk eller recepttext');
 	await field.fill('Halvskriven soppa');
-	await wake(page);
-	// The time a load would take to start.
-	await page.waitForTimeout(300);
+	const loads = countLoads(page);
+	back();
+	const answered = page.waitForResponse('**/version.json');
+	await page.clock.runFor(10_000);
+	await (await answered).finished();
+	// One more question and answer: a load would have started before it.
+	await page.evaluate(() => fetch('/version.json').then((response) => response.text()));
 	expect(loads()).toBe(0);
 	await expect(field).toHaveValue('Halvskriven soppa');
 });

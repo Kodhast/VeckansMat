@@ -224,6 +224,23 @@ test('the rules for every week are saved as they are changed', async ({ page }) 
 	);
 });
 
+test('a setting tapped without a connection is saved when it is back', async ({
+	page,
+	context
+}) => {
+	await open(page, '/installningar');
+	await expect(stepperValue(page, 'nya rätter per vecka')).toHaveText('2');
+	await context.setOffline(true);
+	await page.getByRole('button', { name: 'Minska nya rätter per vecka' }).click();
+	await expect(page.getByRole('status').getByText('Ingen anslutning.')).toBeVisible();
+	const saving = page.waitForResponse((r) => r.url().includes('/settings'));
+	await context.setOffline(false);
+	await saving;
+
+	await reload(page);
+	await expect(stepperValue(page, 'nya rätter per vecka')).toHaveText('1');
+});
+
 test('how often the same dish may come is saved as it is changed', async ({ page }) => {
 	await open(page, '/installningar');
 	const ordinary = stepperValue(page, 'veckor för vanliga rätter');

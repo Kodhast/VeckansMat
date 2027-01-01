@@ -33,8 +33,12 @@ function whileAway(): Promise<void> {
 	});
 }
 
-/** Loads the page's data again, once there is a connection. Until then the page stays as it is. */
+/**
+ * Loads the page's data again, once there is a connection. Until then the page stays as it is. A
+ * form open by then is left alone: it would lose what is written in it, and the view after it loads
+ * anew anyway.
+ */
 export async function loadAgain(): Promise<void> {
 	while (!(await answers())) await whileAway();
-	await refreshAll();
+	if (!document.querySelector('.form-page')) await refreshAll();
 }

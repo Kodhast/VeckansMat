@@ -137,6 +137,9 @@
 	}
 </script>
 
+<!-- What was tapped without a connection was not sent (the layout stops it), so it is sent now. -->
+<svelte:window ononline={() => changed.length && settingsForm.requestSubmit()} />
+
 <svelte:head>
 	<title>Inställningar – Veckans mat</title>
 </svelte:head>

@@ -132,6 +132,8 @@ export class ShoppingList {
 
 	/** Has Claude make the list, which takes a while, so no change waits for it. */
 	async make() {
+		// What failed before is tried again, or shows as it is once the page loads.
+		this.#answers.failed = false;
 		const result = await postAction('make', { weekStart: this.data().weekStart }, HANDLA);
 		if (!result || result.type === 'error') this.#answers.failed = true;
 		return result;

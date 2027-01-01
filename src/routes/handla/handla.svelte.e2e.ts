@@ -347,7 +347,8 @@ test('without a connection making the list keeps the page, and loads when it is 
 	const loaded = page.waitForResponse((r) => r.url().includes('__data.json'));
 	await context.setOffline(false);
 	await loaded;
-	await expect(page.getByRole('alert')).toHaveCount(0);
+	// Still told, until it is tried again.
+	await expect(page.getByRole('alert')).toBeVisible();
 
 	// Gone once the list is made: it shows when the connection is back.
 	await page.route('**/handla?/make', async (route) => {
@@ -359,6 +360,7 @@ test('without a connection making the list keeps the page, and loads when it is 
 	await make.click();
 	await asked;
 	await expect(page.getByRole('status').filter({ hasText: 'Claude gör listan' })).toBeVisible();
+	await expect(page.getByRole('alert')).toHaveCount(0);
 	await context.setOffline(false);
 	await expect(item).toBeVisible();
 });
