@@ -9,6 +9,7 @@ Det hushållet märker, en rad per ändring. Versionen höjs i PR:en som gör ä
 - Byter du vara hos Coop två gånger i rad är det det sista valet som gäller (#305).
 - Priser från den förra butiken kan inte längre ligga kvar som veckans när postnumret ändrats mitt i en läsning. Stängs webbläsaren mitt i en läsning av Coop går resten att läsa direkt, i stället för först efter tio minuter (#305).
 - Görs listan om på en telefon kan en avbockning eller radering på en annan inte längre träffa fel vara (#306).
+- Ändras ett recept efter att du bockat av något kommer nya ingredienser med när listan uppdateras. Förut kunde en saknas. Det som bockats av före den här versionen räknas som förut (#307).
 
 ## 0.34.8
 

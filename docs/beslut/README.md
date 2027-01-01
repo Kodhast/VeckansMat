@@ -21,7 +21,7 @@ med `/adr` i Claude Code.
 | [0014](0014-veckoforslag.md)                       | Claude föreslår veckan                          | Beslutat                                          |
 | [0015](0015-inkopslista.md)                        | Inköpslistan                                    | Beslutat, korgen ersatt av 0017                   |
 | [0016](0016-spara-i-bakgrunden.md)                 | Spara i bakgrunden, ladda inte om sidan         | Beslutat                                          |
-| [0017](0017-varans-identitet.md)                   | En vara är de receptrader den täcker            | Beslutat                                          |
+| [0017](0017-varans-identitet.md)                   | En vara är de receptrader den täcker            | Beslutat, radens plats ersatt av 0035             |
 | [0018](0018-plan-fore-kod.md)                      | Plan före kod, med spärr                        | Beslutat, planen för varje ändring ersatt av 0024 |
 | [0019](0019-typsnitt-i-appen.md)                   | Typsnitt som följer med appen                   | Beslutat                                          |
 | [0020](0020-sorter-pa-ratter.md)                   | Fasta sorter och baser på rätterna              | Beslutat                                          |
@@ -39,3 +39,4 @@ med `/adr` i Claude Code.
 | [0032](0032-varor-hos-coop.md)                     | Artikelnummer och pris från Coop                | Beslutat                                          |
 | [0033](0033-kodhasts-konto-och-egen-doman.md)      | Kodhästs Cloudflare-konto och en egen domän     | Beslutat, förhandsappen borttagen i 0034          |
 | [0034](0034-ingen-forhandsapp.md)                  | Ingen förhandsapp, bara skarp drift             | Beslutat                                          |
+| [0035](0035-raden-kanns-igen-pa-sin-text.md)       | Receptraden känns igen på sin text              | Beslutat                                          |

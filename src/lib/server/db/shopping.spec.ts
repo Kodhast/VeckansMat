@@ -4,7 +4,7 @@ import { dinner, giveIngredients, WEEK } from '../../../../test/fixtures';
 import { createPerson } from './household';
 import { getWeek, setWeekRow } from './menus';
 import { recipeLines } from '../shopping-make';
-import { findRecipeByName } from './recipes';
+import { findRecipeByName, getRecipe } from './recipes';
 import {
 	addShoppingItem,
 	deleteShoppingItem,
@@ -12,6 +12,7 @@ import {
 	getShoppingBasis,
 	getShoppingList,
 	keepShoppingItemAmount,
+	lineAt,
 	resetShoppingItemAmount,
 	resetShoppingItemText,
 	restoreShoppingItem,
@@ -46,11 +47,11 @@ const makeFromRecipes = async (basis = 'basis') =>
 		basis
 	});
 
-/** The id of a dish on the week, and one of its lines. */
-const line = async (dish: string, position: number) => ({
-	recipeId: (await findRecipeByName(db, dish))!.id,
-	position
-});
+/** A line of a dish, as it is now. */
+const line = async (dish: string, position: number) => {
+	const { id } = (await findRecipeByName(db, dish))!;
+	return lineAt(id, (await getRecipe(db, id))!.ingredients, position);
+};
 
 const tick = async (text: string) => {
 	const item = (await getShoppingList(db, WEEK)).find((i) => i.text === text)!;
@@ -176,9 +177,7 @@ describe('the week shopping list', () => {
 
 	it('knows what is in the basket by its lines, however the list is made', async () => {
 		await planWeek();
-		const claude = async (
-			items: { text: string; lines: { recipeId: number; position: number }[] }[]
-		) =>
+		const claude = async (items: { text: string; lines: Line[] }[]) =>
 			saveShoppingList(db, WEEK, {
 				origin: 'claude',
 				items: items.map((item) => ({ ...item, amount: null, section: 'Skafferi' })),
@@ -210,6 +209,128 @@ describe('the week shopping list', () => {
 		expect((await getShoppingList(db, WEEK)).filter((i) => !i.checked).map((i) => i.text)).toEqual([
 			'Lök och grädde'
 		]);
+	});
+
+	describe('when a recipe has changed since something was ticked off (#307)', () => {
+		const STEW = 'Linsgryta';
+		const toBuy = async () =>
+			(await getShoppingList(db, WEEK)).filter((i) => !i.checked).map((i) => i.text);
+		/** The list of a week with one dish, with some of its lines in the basket. */
+		async function bought(ingredients: string[], ...ticked: string[]) {
+			await setWeekRow(db, WEEK, dinner(2, STEW), []);
+			await giveIngredients(db, STEW, ingredients);
+			await makeFromRecipes();
+			for (const text of ticked) await tick(text);
+		}
+		const remake = async (...ingredients: string[]) => {
+			await giveIngredients(db, STEW, ingredients);
+			await makeFromRecipes();
+			return toBuy();
+		};
+
+		it('lists a line added above it, and not what is in the basket', async () => {
+			await bought(['1 lök'], '1 lök');
+			expect(await remake('2 dl mjölk', '1 lök')).toEqual(['2 dl mjölk']);
+		});
+
+		it('lists the line that takes the place of a removed one', async () => {
+			await bought(['1 lök', '2 dl mjölk', '3 ägg'], '1 lök');
+			expect(await remake('2 dl mjölk', '3 ägg')).toEqual(['2 dl mjölk', '3 ägg']);
+		});
+
+		it('keeps what is in the basket when the lines only change places', async () => {
+			await bought(['1 lök', '2 dl mjölk', '3 ägg'], '1 lök', '3 ägg');
+			expect(await remake('3 ägg', '1 lök', '2 dl mjölk')).toEqual(['2 dl mjölk']);
+		});
+
+		it('lists a line whose text is changed, rather too much than too little', async () => {
+			await bought(['400 g torsk'], '400 g torsk');
+			expect(await remake('500 g torsk')).toEqual(['500 g torsk']);
+		});
+
+		it('tells lines with the same text apart', async () => {
+			await bought(['2 dl grädde'], '2 dl grädde');
+			expect(await remake('2 dl grädde', '1 lök', '2 dl grädde')).toEqual(['1 lök', '2 dl grädde']);
+			expect(await remake('1 lök', '2 dl grädde')).toEqual(['1 lök']);
+		});
+
+		it('knows a line saved without its text by its place, as before', async () => {
+			await bought(['1 lök', '2 dl mjölk'], '1 lök');
+			await db.prepare('UPDATE shopping_item_source SET raw = NULL').run();
+			expect(await remake('1 lök', '2 dl mjölk')).toEqual(['2 dl mjölk']);
+			await tick('2 dl mjölk');
+			expect(await remake('3 ägg', '2 dl mjölk')).toEqual([]);
+			expect(await remake('3 ägg', 'Salt', '2 dl mjölk')).toEqual(['Salt']);
+		});
+
+		it('keeps an item changed by hand, and lists what has taken its line’s place', async () => {
+			await bought(['1 lök']);
+			const [onion] = await getShoppingList(db, WEEK);
+			await setShoppingItemAmount(db, onion.id, '3 st');
+			expect(await remake('2 dl mjölk', '1 lök')).toEqual(['1 lök', '2 dl mjölk']);
+			expect((await getShoppingList(db, WEEK))[0]).toMatchObject({
+				amount: '3 st',
+				amountChange: null
+			});
+		});
+
+		it('takes all of Claude’s new lines into an item changed by hand, also in another’s place', async () => {
+			await bought(['1 lök']);
+			const claude = async () =>
+				saveShoppingList(db, WEEK, {
+					origin: 'claude',
+					items: [
+						{
+							text: 'Lök',
+							amount: '2 st',
+							section: 'Frukt och grönt',
+							lines: [await line(STEW, 0), await line(STEW, 1)]
+						}
+					],
+					basis: 'claude'
+				});
+			await setShoppingItemAmount(db, (await getShoppingList(db, WEEK))[0].id, '3 st');
+			await giveIngredients(db, STEW, ['1 rödlök', '1 lök']);
+			await claude();
+			// The same dish, so it is not a new one.
+			const asks = {
+				text: '1 lök',
+				amount: '3 st',
+				amountChange: 'changed',
+				amountSuggested: '2 st'
+			};
+			expect(await getShoppingList(db, WEEK)).toEqual([expect.objectContaining(asks)]);
+
+			// Kept, it asks no more: it covers both lines.
+			await keepShoppingItemAmount(db, WEEK, (await getShoppingList(db, WEEK))[0].id);
+			await claude();
+			expect(await getShoppingList(db, WEEK)).toEqual([
+				expect.objectContaining({ amount: '3 st', amountChange: null })
+			]);
+		});
+
+		it('shows the dishes of an item changed by hand in the order Claude gave them', async () => {
+			await planWeek();
+			await giveIngredients(db, 'Pannkakor', ['3 dl vetemjöl', '1 gul lök']);
+			const claude = async (...lines: Line[]) =>
+				saveShoppingList(db, WEEK, {
+					origin: 'claude',
+					items: [{ text: 'Lök', amount: '1 st', section: 'x', lines }],
+					basis: 'claude'
+				});
+			await claude(await line('Pannkakor', 1));
+			await setShoppingItemAmount(db, (await getShoppingList(db, WEEK))[0].id, '3 st');
+			await claude(await line('Pannkakor', 1), await line(STEW, 1));
+			const [onion] = await getShoppingList(db, WEEK);
+			expect(onion.dishes.map((d) => d.name)).toEqual(['Pannkakor', STEW]);
+		});
+
+		it('puts a removed item back with the text of its lines', async () => {
+			await bought(['1 lök'], '1 lök');
+			const [onion] = await getShoppingList(db, WEEK);
+			await restoreShoppingItem(db, WEEK, (await deleteShoppingItem(db, onion.id))!);
+			expect(await remake('2 dl mjölk', '1 lök')).toEqual(['2 dl mjölk']);
+		});
 	});
 
 	it('never gives an id out again, so a phone with the old list changes no other item', async () => {

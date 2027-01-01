@@ -1,6 +1,6 @@
 # 0017. En vara är de receptrader den täcker
 
-- **Status:** Beslutat
+- **Status:** Beslutat, radens plats ersatt av 0035
 - **Datum:** 2026-10-25
 
 ## Sammanhang

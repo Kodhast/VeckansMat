@@ -129,10 +129,24 @@ export async function getShoppingBasis(db: D1Database, weekStart: string): Promi
 	return row?.basis ?? null;
 }
 
-/** A recipe line, by its dish and its position among the dish's lines. */
+/**
+ * A recipe line an item covers. It is known again by its dish and its text (ADR 0035), and `repeat`
+ * tells lines with the same text apart. Only a line saved before the text was, with `raw` null, is
+ * known by its position.
+ */
 export interface Line {
 	recipeId: number;
 	position: number;
+	raw: string | null;
+	/** How many lines with the same text come before it in the dish. */
+	repeat: number;
+}
+
+/** The line of a dish at a position among its ingredients. */
+export function lineAt(recipeId: number, ingredients: string[], position: number): Line {
+	const raw = ingredients[position];
+	const repeat = ingredients.slice(0, position).filter((other) => other === raw).length;
+	return { recipeId, position, raw, repeat };
 }
 
 /** An item for the new list, with the recipe lines it covers. */
@@ -162,13 +176,19 @@ const edited = (e: string) =>
  * hand nor changed by hand, once the old ones are deleted. */
 const fresh = (n: string) =>
 	`${n}.menu_id = ?1 AND ${n}.checked = 0 AND NOT ${byHand(n)} AND ${n}.origin <> 'hand'`;
+/** Whether a and b are the same recipe line: by text, or by place when one was saved without it. */
+const sameLine = (a: string, b: string) => `(${b}.recipe_id = ${a}.recipe_id AND CASE
+	WHEN ${a}.raw IS NULL OR ${b}.raw IS NULL THEN ${b}.position = ${a}.position
+	ELSE ${b}.raw = ${a}.raw AND ${b}.repeat = ${a}.repeat END)`;
 /** Whether item n covers a line of item e. */
 const shares = (n: string, e: string) => `EXISTS (SELECT 1 FROM shopping_item_source a
-	JOIN shopping_item_source b ON b.recipe_id = a.recipe_id AND b.position = a.position
+	JOIN shopping_item_source b ON ${sameLine('a', 'b')}
 	WHERE a.item_id = ${n}.id AND b.item_id = ${e}.id)`;
 /** Whether the line a is in the basket. */
 const IN_BASKET = `EXISTS (SELECT 1 FROM shopping_item_source k JOIN shopping_item c ON c.id = k.item_id
-	WHERE c.menu_id = ?1 AND c.checked = 1 AND k.recipe_id = a.recipe_id AND k.position = a.position)`;
+	WHERE c.menu_id = ?1 AND c.checked = 1 AND ${sameLine('a', 'k')})`;
+/** The columns of a line, from a JSON array of Line. */
+const LINE_VALUES = `value ->> '$.recipeId', value ->> '$.position', value ->> '$.raw', value ->> '$.repeat'`;
 const EDITED = edited('e');
 const FRESH = fresh('n');
 /**
@@ -182,7 +202,10 @@ const PAIR = `${shares('n', 'e')}
 /** Whether item n covers a line item e does not, and that is not in the basket. */
 const HAS_MORE = `EXISTS (SELECT 1 FROM shopping_item_source a WHERE a.item_id = n.id AND NOT ${IN_BASKET}
 	AND NOT EXISTS (SELECT 1 FROM shopping_item_source b WHERE b.item_id = e.id
-	  AND b.recipe_id = a.recipe_id AND b.position = a.position))`;
+	  AND ${sameLine('a', 'b')}))`;
+/** Whether item n covers a line, not in the basket, of a dish that item e is not for. */
+const HAS_NEW_DISH = `EXISTS (SELECT 1 FROM shopping_item_source a WHERE a.item_id = n.id AND NOT ${IN_BASKET}
+	AND NOT EXISTS (SELECT 1 FROM shopping_item_source b WHERE b.item_id = e.id AND b.recipe_id = a.recipe_id))`;
 /** Whether the dish is on the week. */
 const ON_WEEK = (recipe: string) =>
 	`EXISTS (SELECT 1 FROM menu_item i WHERE i.recipe_id = ${recipe} AND i.menu_id = ?1 AND i.weekday IS NOT NULL)`;
@@ -245,21 +268,23 @@ export async function saveShoppingList(
 				.bind(menuId, item.text, item.amount, item.section, list.origin),
 			db
 				.prepare(
-					`INSERT OR IGNORE INTO shopping_item_source (item_id, recipe_id, position)
-					 SELECT (SELECT max(id) FROM shopping_item), value ->> '$.recipeId', value ->> '$.position'
+					`INSERT OR IGNORE INTO shopping_item_source (item_id, recipe_id, position, raw, repeat)
+					 SELECT (SELECT max(id) FROM shopping_item), ${LINE_VALUES}
 					 FROM json_each(?)`
 				)
 				.bind(JSON.stringify(item.lines))
 		]),
 		// A changed item whose dishes changed takes what Claude counts now for the same lines, and
-		// a new dish's line says so. One whose dishes are as they were is left as it is.
+		// a new dish's line says so, as does a line changed in a dish it had. One whose dishes are as they were is left as it is.
 		db
 			.prepare(
 				`UPDATE shopping_item AS e SET
 				   amount_change = CASE
 				     WHEN NOT EXISTS (SELECT 1 FROM shopping_item n WHERE ${FRESH} AND ${PAIR} AND ${HAS_MORE})
 				       THEN e.amount_change
-				     WHEN e.amount_change IN ('removed', 'changed') THEN 'changed'
+				     WHEN e.amount_change IN ('removed', 'changed')
+				       OR NOT EXISTS (SELECT 1 FROM shopping_item n WHERE ${FRESH} AND ${PAIR} AND ${HAS_NEW_DISH})
+				       THEN 'changed'
 				     ELSE 'added' END,
 				   amount_suggested = (SELECT n.amount FROM shopping_item n
 				     WHERE ${FRESH} AND ${PAIR} ORDER BY n.id LIMIT 1)
@@ -267,14 +292,16 @@ export async function saveShoppingList(
 				   AND (e.amount_change IS NOT NULL OR ${HAS_MORE}))`
 			)
 			.bind(menuId),
-		// The changed item covers the new lines too, so Claude's new item is not added beside it.
+		// The changed item covers the new lines too, so Claude's new item is not added beside it. They
+		// replace what it had at the same places, which a changed recipe has given to other lines.
 		db
 			.prepare(
-				`INSERT OR IGNORE INTO shopping_item_source (item_id, recipe_id, position)
-				 SELECT e.id, a.recipe_id, a.position
+				`INSERT OR REPLACE INTO shopping_item_source (item_id, recipe_id, position, raw, repeat)
+				 SELECT e.id, a.recipe_id, a.position, a.raw, a.repeat
 				 FROM shopping_item e JOIN shopping_item n ON ${FRESH} AND ${PAIR}
 				   JOIN shopping_item_source a ON a.item_id = n.id
-				 WHERE ${EDITED} AND e.amount_change IS NOT NULL AND NOT ${IN_BASKET}`
+				 WHERE ${EDITED} AND e.amount_change IS NOT NULL AND NOT ${IN_BASKET}
+				 ORDER BY a.rowid`
 			)
 			.bind(menuId),
 		// Claude counting what the household already has is no question.
@@ -294,7 +321,7 @@ export async function saveShoppingList(
 				   THEN NOT EXISTS (SELECT 1 FROM shopping_item_source l WHERE l.item_id = s.id AND NOT EXISTS
 				     (SELECT 1 FROM shopping_item_source b JOIN shopping_item c ON c.id = b.item_id
 				      WHERE c.menu_id = ?1 AND (c.checked = 1 OR ${byHand('c')})
-				        AND b.recipe_id = l.recipe_id AND b.position = l.position))
+				        AND ${sameLine('l', 'b')}))
 				   ELSE EXISTS (SELECT 1 FROM shopping_item c
 				     WHERE c.menu_id = ?1 AND (c.checked = 1 OR ${byHand('c')}) AND c.origin <> 'hand'
 				       AND ${lowerSv('coalesce(c.text_before, c.text)')} = ${lowerSv('s.text')})
@@ -452,7 +479,9 @@ export async function deleteShoppingItem(db: D1Database, id: number): Promise<Re
 	// The lines go with the item (ON DELETE CASCADE), so they are read first, in the same batch.
 	const [lines, items] = await db.batch<unknown>([
 		db
-			.prepare('SELECT recipe_id AS recipeId, position FROM shopping_item_source WHERE item_id = ?')
+			.prepare(
+				'SELECT recipe_id AS recipeId, position, raw, repeat FROM shopping_item_source WHERE item_id = ?'
+			)
 			.bind(id),
 		db
 			.prepare(
@@ -515,8 +544,8 @@ export async function restoreShoppingItem(
 		// A batch is one transaction, so the newest item is the one just inserted.
 		db
 			.prepare(
-				`INSERT OR IGNORE INTO shopping_item_source (item_id, recipe_id, position)
-				 SELECT (SELECT max(id) FROM shopping_item), value ->> '$.recipeId', value ->> '$.position'
+				`INSERT OR IGNORE INTO shopping_item_source (item_id, recipe_id, position, raw, repeat)
+				 SELECT (SELECT max(id) FROM shopping_item), ${LINE_VALUES}
 				 FROM json_each(?) WHERE EXISTS (SELECT 1 FROM recipe WHERE id = value ->> '$.recipeId')`
 			)
 			.bind(JSON.stringify(item.lines))
