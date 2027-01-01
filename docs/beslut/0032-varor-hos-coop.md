@@ -28,6 +28,12 @@ avdelningarna.
   (`doubt()`) kan bara göra ett val osäkrare. Prompterna mäts med `npm run eval:coop`.
 - **Ett steg per anrop.** Vyn ber om nästa steg tills allt är valt. Varje steg sparas, så den som
   lämnar vyn fortsätter där det slutade.
+- **"Hittades inte" kräver att alla varans avdelningar är lästa i veckan** (#308, ägarens ok 2027-01-01).
+  Hittar Claude inte varan medan en av dem är oläst står den under "Inte valda än", och Claude
+  frågas inte om den igen förrän en avdelning lästs på nytt. En avdelning som misslyckats två
+  gånger, med minst tio minuter och högst en vecka emellan, väntas inte längre på. Har ingen av varans avdelningar
+  gått att läsa står varan kvar som inte vald, eftersom det då lika gärna kan vara Coop som inte
+  svarar.
 - **Valet hör till radens text** och minns till nästa lista. En rad med ändrad text är en annan rad.
   Ett val gjort för hand ändras aldrig av appen. En vara som inte längre syns på avdelningssidan
   behåller sitt nummer men hamnar under "Titta extra på".

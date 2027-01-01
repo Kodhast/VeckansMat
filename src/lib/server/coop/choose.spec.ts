@@ -222,6 +222,145 @@ describe('choosing products', () => {
 		await expect(chooseStep(db, half, ask, WEEK, [onion, bread], NOW)).rejects.toThrow(CoopError);
 	});
 
+	describe('an item that may be in two departments, when one of them does not answer (#308)', () => {
+		const minutes = (n: number) => new Date(NOW.getTime() + n * 60_000);
+		const fish: Wanted = { text: 'Torskfilé', amount: null };
+		const rye: Wanted = { text: 'Rågbröd', amount: null };
+		/** The made-up shop, where the departments in `silent` cannot be read. */
+		const shopWithout = (...silent: string[]) => ({
+			...shop(),
+			readDepartments: vi.fn<CoopShop['readDepartments']>((store, paths, onread) =>
+				shop().readDepartments(store, paths, (path, products) =>
+					onread(path, silent.includes(path) ? null : products)
+				)
+			)
+		});
+		/** Claude, which looks for everything among both onions and bread, and finds it by its name. */
+		const everywhere = () =>
+			vi.fn<Ask>(async (params) => {
+				const text = (params.messages[0].content as { text: string }[])[0].text;
+				const [material, wanted] = text.split('<rows>');
+				const rows = [...wanted.matchAll(/^(\d+)\. ([^·\n]+)/gm)].map(([, n, name]) => {
+					const row = Number(n);
+					if (material.includes('<departments>')) return { row, departments: [1, 2] };
+					const line = new RegExp(`^(\\d+)\\. ${name.trim()}`, 'mi').exec(material);
+					return { row, product: Number(line?.[1] ?? 0), sure: true, reason: '' };
+				});
+				return message({ rows });
+			});
+		/** Takes steps until it is done, or stops with why. */
+		async function steps(items: Wanted[], ask: Ask, from: CoopShop, now: Date) {
+			const taken: string[] = [];
+			try {
+				while (taken.at(-1) !== 'done' && taken.length < 10)
+					taken.push((await chooseStep(db, from, ask, WEEK, items, now)).step);
+			} catch (e) {
+				if (!(e instanceof CoopError)) throw e;
+				taken.push(e.message);
+			}
+			return taken;
+		}
+		const SOME_UNREAD = expect.stringContaining('Några av Coops avdelningar');
+
+		it('is not chosen yet, while the others are, and Claude is asked once', async () => {
+			const ask = everywhere();
+			const half = shopWithout(LOK);
+			expect(await steps([fish, rye], ask, half, NOW)).toEqual([
+				'departments',
+				'read',
+				'pick',
+				SOME_UNREAD
+			]);
+			const choices = await choicesOf([fish, rye]);
+			expect(groupOf(choices.get('torskfilé'))).toBe('waiting');
+			expect(choices.get('rågbröd')?.product?.name).toMatch(/^Rågbröd/);
+
+			// Opened again at once: neither Claude nor Coop is asked.
+			expect(await steps([fish, rye], ask, half, minutes(5))).toEqual([SOME_UNREAD]);
+			expect(ask).toHaveBeenCalledTimes(2);
+			expect(half.readDepartments).toHaveBeenCalledOnce();
+		});
+
+		it('is looked for again once the department answers', async () => {
+			const ask = everywhere();
+			const item = { text: 'Gul lök', amount: null };
+			await steps([item], ask, shopWithout(LOK), NOW);
+			expect((await choicesOf([item])).size).toBe(0);
+			expect(await steps([item], ask, shop(), minutes(11))).toEqual(['read', 'pick', 'done']);
+			expect((await choicesOf([item])).get('gul lök')?.product?.name).toMatch(/^Gul lök/);
+		});
+
+		it('is not found once the department answers without it', async () => {
+			await steps([fish], everywhere(), shopWithout(LOK), NOW);
+			await steps([fish], everywhere(), shop(), minutes(11));
+			expect(groupOf((await choicesOf([fish])).get('torskfilé'))).toBe('none');
+		});
+
+		it('is not found once the department has failed twice, ten minutes apart', async () => {
+			const ask = everywhere();
+			const half = shopWithout(LOK);
+			await steps([fish], ask, half, NOW);
+			expect(await steps([fish], ask, half, minutes(11))).toEqual(['read', 'pick', 'done']);
+			expect(groupOf((await choicesOf([fish])).get('torskfilé'))).toBe('none');
+			// Where to look, and once among the bread.
+			expect(ask).toHaveBeenCalledTimes(2);
+			expect(half.readDepartments).toHaveBeenCalledTimes(2);
+		});
+
+		it('does not count a failure from weeks ago', async () => {
+			await saveDepartment(db, LOK, null, later(-15));
+			expect((await steps([fish], everywhere(), shopWithout(LOK), NOW)).at(-1)).toEqual(
+				SOME_UNREAD
+			);
+			expect((await choicesOf([fish])).size).toBe(0);
+		});
+
+		it('counts two phones that fail at once as one failure', async () => {
+			await steps([fish], everywhere(), shopWithout(LOK), NOW);
+			await saveDepartment(db, LOK, null, minutes(1));
+			expect(await steps([fish], everywhere(), shopWithout(LOK), minutes(2))).toEqual([
+				SOME_UNREAD
+			]);
+		});
+
+		it('is not found when the other department is gone from Coop', async () => {
+			await steps([fish], everywhere(), shopWithout(LOK), NOW);
+			const store = (await getCoopStore(db))!;
+			const departments = store.departments.filter((d) => d.path !== LOK);
+			await saveCoopStore(db, '12345', { ...store, departments }, NOW);
+			expect(await steps([fish], everywhere(), shop(), minutes(1))).toEqual(['pick', 'done']);
+			expect(groupOf((await choicesOf([fish])).get('torskfilé'))).toBe('none');
+		});
+
+		it('is not chosen yet when a department was read only the week before', async () => {
+			await steps([rye], everywhere(), shop(), NOW);
+			const nextWeek = later(7);
+			const ask = everywhere();
+			const half = shopWithout(LOK);
+			expect((await steps([fish], ask, half, nextWeek)).at(-1)).toEqual(SOME_UNREAD);
+			expect((await choicesOf([fish])).size).toBe(0);
+			const after = new Date(nextWeek.getTime() + 11 * 60_000);
+			expect((await steps([fish], ask, half, after)).at(-1)).toBe('done');
+			expect(groupOf((await choicesOf([fish])).get('torskfilé'))).toBe('none');
+		});
+
+		it('says that Coop does not answer also the second time, when only prices are old', async () => {
+			await steps([rye], everywhere(), shop(), NOW);
+			for (const at of [0, 11]) {
+				const now = new Date(later(7).getTime() + at * 60_000);
+				expect(await steps([rye], everywhere(), shopWithout(LOK, BROD), now)).toEqual([
+					'Coop svarade inte. Försök igen om en stund.'
+				]);
+			}
+		});
+
+		it('is still waiting when Coop has not answered at all', async () => {
+			const silent = shopWithout(LOK, BROD);
+			for (const at of [0, 11, 22]) await steps([fish], everywhere(), silent, minutes(at));
+			expect((await choicesOf([fish])).size).toBe(0);
+		});
+	});
+
 	it('finds the store again when its cookies are too old or no longer give it', async () => {
 		const ask = claude();
 		await chooseStep(db, shop(), ask, WEEK, [onion], NOW);

@@ -21,11 +21,13 @@ import {
 	getDelivery,
 	isThisWeek,
 	productsOf,
+	RETRY_AFTER,
 	saveChoices,
 	saveCoopStore,
 	savedChoices,
 	saveDepartment,
 	saveDepartments,
+	saveLooked,
 	type NewChoice,
 	type SavedChoice,
 	type SavedStore
@@ -33,8 +35,8 @@ import {
 import { CoopError, NO_ANSWER, StoreLostError, type CoopShop, type Department } from './pages';
 
 const DAY = 86_400_000;
-/** How long a department that could not be read is left alone. */
-const RETRY_AFTER = 10 * 60_000;
+/** How many times in a row a department may fail before an item is no longer kept waiting for it. */
+const GIVE_UP_AFTER = 2;
 /** How long the store and its cookies are used before Coop is asked again. */
 const STORE_FOR = 30 * DAY;
 /** Departments read in one step: some ten seconds, so that the view can say how it goes. */
@@ -64,9 +66,11 @@ export function wantedItems(items: Wanted[]): Map<string, Wanted> {
 	return wanted;
 }
 
-type Times = { readAt: string | null; triedAt: string } | undefined;
+type Times = { readAt: string | null; triedAt: string; failed: number } | undefined;
 
 const isFresh = (time: Times, now: Date) => !!time?.readAt && isThisWeek(time.readAt, now);
+
+const isGivenUp = (time: Times) => !!time && time.failed >= GIVE_UP_AFTER;
 
 /** Whether a department's page is to be read: its prices are old, or it never was and may be now. */
 function isDue(time: Times, now: Date): boolean {
@@ -208,14 +212,36 @@ export async function chooseStep(
 		...all.flatMap((c) => (c.chosenAt && c.department) || [])
 	];
 	const stale = [...new Set(needed)].filter(isStale);
+	const readAt = (path: string) => times.get(path)?.readAt;
 	// An item is chosen for once its departments have been tried and one was read, or it has none.
+	// What Claude has looked through without finding it is not looked through again.
 	const unchosen = waiting.filter(
-		(c) => !c.departments.length || c.departments.some((d) => times.get(d)?.readAt)
+		(c) =>
+			!c.departments.length || c.departments.some((d) => readAt(d) && c.looked[d] !== readAt(d))
 	);
+	const isRead = (path: string) => isFresh(times.get(path), now);
+	/**
+	 * Whether the item is in none of its departments when Claude has not found it: they are read this
+	 * week, given up or gone. One of them must be read, as Coop may not have answered at all.
+	 */
+	const isLookedFor = (c: SavedChoice) =>
+		!c.departments.length ||
+		(c.departments.some(isRead) &&
+			c.departments.every((d) => isRead(d) || !known.has(d) || isGivenUp(times.get(d))));
 	const isWaited = waiting.some((c) => c.departments.some(isStale));
 	if (stale.length && (isWaited || !unchosen.length)) {
-		const done = await readFrom(db, shop, store, stale.slice(0, READ_AT_ONCE), now);
-		if (done && !done.read) throw new CoopError(NO_ANSWER);
+		const paths = stale.slice(0, READ_AT_ONCE);
+		const done = await readFrom(db, shop, store, paths, now);
+		if (done && !done.read) {
+			// Given up, an item that waited only for them can be said not to be found.
+			const after = await departmentTimes(db);
+			const goesOn =
+				paths.every((path) => isGivenUp(after.get(path))) &&
+				waiting.some(
+					(c) => c.departments.some(isRead) && c.departments.some((d) => paths.includes(d))
+				);
+			if (!goesOn) throw new CoopError(NO_ANSWER);
+		}
 		return { step: 'read', left: stale.length - (done?.tried ?? 0) };
 	}
 
@@ -239,19 +265,38 @@ export async function chooseStep(
 				const rows = batch.map((c) => wanted.get(c.item)!);
 				const picked = await askProducts(shelves, rows, ask);
 				// Items left out of the answer are asked about again in the next step.
-				const choices = [...picked].map(([i, pick]): NewChoice => ({
-					item: batch[i].item,
-					ean: pick?.product.ean ?? null,
-					department: pick ? shelves[pick.shelf].path : null,
-					reason: pick?.reason ?? ''
-				}));
-				if (!choices.length) throw new CoopChoiceError('failed');
+				const choices: NewChoice[] = [];
+				const looked: { item: string; looked: Record<string, string> }[] = [];
+				for (const [i, pick] of picked) {
+					const { item, departments } = batch[i];
+					if (!pick && !isLookedFor(batch[i])) {
+						const read = departments.flatMap((d) => [[d, readAt(d)]]).filter(([, at]) => at);
+						looked.push({ item, looked: Object.fromEntries(read) });
+						continue;
+					}
+					choices.push({
+						item,
+						ean: pick?.product.ean ?? null,
+						department: pick ? shelves[pick.shelf].path : null,
+						reason: pick?.reason ?? ''
+					});
+				}
+				if (!picked.size) throw new CoopChoiceError('failed');
 				await saveChoices(db, weekStart, choices, now);
+				await saveLooked(db, looked);
 			})
 		);
 		// What the other calls answered is saved, though one failed.
 		const failed = answers.find((a) => a.status === 'rejected');
 		if (failed) throw failed.reason;
+		return { step: 'pick', left: 0 };
+	}
+
+	// Claude has looked through what there is for all of these.
+	const notFound = waiting.filter(isLookedFor);
+	if (notFound.length) {
+		const none = notFound.map(({ item }) => ({ item, ean: null, department: null, reason: '' }));
+		await saveChoices(db, weekStart, none, now);
 		return { step: 'pick', left: 0 };
 	}
 
