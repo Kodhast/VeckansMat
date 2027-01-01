@@ -77,11 +77,14 @@ export async function saveCoopStore(
 	]);
 }
 
-/** When each department was last read and tried. */
+/** How long a department that could not be read is left alone. */
+export const RETRY_AFTER = 10 * 60_000;
+
+/** When each department was last read and tried, and how many times in a row it has failed. */
 export async function departmentTimes(db: D1Database) {
 	const { results } = await db
-		.prepare('SELECT path, read_at AS readAt, tried_at AS triedAt FROM coop_department')
-		.all<{ path: string; readAt: string | null; triedAt: string }>();
+		.prepare('SELECT path, read_at AS readAt, tried_at AS triedAt, failed FROM coop_department')
+		.all<{ path: string; readAt: string | null; triedAt: string; failed: number }>();
 	return new Map(results.map((row) => [row.path, row]));
 }
 
@@ -96,12 +99,16 @@ export async function saveDepartment(
 	now: Date
 ): Promise<void> {
 	const at = now.toISOString();
+	const ago = (age: number) => new Date(now.getTime() - age).toISOString();
 	const tried = db
 		.prepare(
-			`INSERT INTO coop_department (path, read_at, tried_at) VALUES (?1, ?2, ?3)
-			 ON CONFLICT (path) DO UPDATE SET read_at = coalesce(?2, read_at), tried_at = ?3`
+			// Two phones that fail at the same time are one failure, and one long ago says nothing of now.
+			`INSERT INTO coop_department (path, read_at, tried_at, failed) VALUES (?1, ?2, ?3, ?2 IS NULL)
+			 ON CONFLICT (path) DO UPDATE SET read_at = coalesce(?2, read_at), tried_at = ?3,
+			   failed = CASE WHEN ?2 IS NOT NULL THEN 0 WHEN tried_at <= ?5 THEN 1
+			     WHEN failed = 0 OR tried_at <= ?4 THEN failed + 1 ELSE failed END`
 		)
-		.bind(path, products && at, at);
+		.bind(path, products && at, at, ago(RETRY_AFTER), ago(7 * 86_400_000));
 	if (!products) {
 		await tried.run();
 		return;
@@ -196,6 +203,8 @@ export async function findProducts(
 export interface SavedChoice {
 	item: string;
 	departments: string[];
+	/** When the departments were read where Claude has looked and found nothing, before a choice. */
+	looked: Record<string, string>;
 	chosenAt: string | null;
 	weekStart: string | null;
 	origin: 'claude' | 'hand';
@@ -210,18 +219,24 @@ export interface SavedChoice {
 export async function savedChoices(db: D1Database, items: string[] | null): Promise<SavedChoice[]> {
 	const { results } = await db
 		.prepare(
-			`SELECT item, departments, chosen_at AS chosenAt, week_start AS weekStart, origin, reason,
+			`SELECT item, departments, looked, chosen_at AS chosenAt, week_start AS weekStart, origin, reason,
 			   department, missing, ${PRODUCT}
 			 FROM coop_choice WHERE ?1 IS NULL OR item IN (SELECT value FROM json_each(?1))`
 		)
 		.bind(items && JSON.stringify(items))
 		.all<
-			Omit<SavedChoice, 'departments' | 'missing' | 'product'> &
-				Omit<ProductRow, 'ean'> & { ean: string | null; departments: string; missing: number }
+			Omit<SavedChoice, 'departments' | 'looked' | 'missing' | 'product'> &
+				Omit<ProductRow, 'ean'> & {
+					ean: string | null;
+					departments: string;
+					looked: string;
+					missing: number;
+				}
 		>();
 	return results.map(({ ean, name, brand, size, price, image, offers, ...row }) => ({
 		...row,
 		departments: JSON.parse(row.departments),
+		looked: JSON.parse(row.looked),
 		missing: Boolean(row.missing),
 		product: ean ? toProduct({ ean, name, brand, size, price, image, offers }) : null
 	}));
@@ -264,7 +279,7 @@ export async function saveDepartments(
 		.prepare(
 			`INSERT INTO coop_choice (item, departments)
 			 SELECT value ->> 'item', value -> 'departments' FROM json_each(?) WHERE true
-			 ON CONFLICT (item) DO UPDATE SET departments = excluded.departments, chosen_at = NULL,
+			 ON CONFLICT (item) DO UPDATE SET departments = excluded.departments, looked = '{}', chosen_at = NULL,
 			   reason = '', ean = NULL, department = NULL, missing = 0
 			 WHERE origin = 'claude'`
 		)
@@ -298,6 +313,20 @@ export async function saveChoices(
 			 WHERE coop_choice.item = c.value ->> 'item' AND coop_choice.chosen_at IS NULL`
 		)
 		.bind(JSON.stringify(choices), now.toISOString(), weekStart)
+		.run();
+}
+
+/** Saves where Claude has looked for the items and found nothing, for those still not chosen. */
+export async function saveLooked(
+	db: D1Database,
+	items: { item: string; looked: Record<string, string> }[]
+): Promise<void> {
+	await db
+		.prepare(
+			`UPDATE coop_choice SET looked = l.value -> 'looked' FROM json_each(?) l
+			 WHERE coop_choice.item = l.value ->> 'item' AND coop_choice.chosen_at IS NULL`
+		)
+		.bind(JSON.stringify(items))
 		.run();
 }
 
