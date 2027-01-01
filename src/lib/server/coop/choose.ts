@@ -105,13 +105,15 @@ async function readFrom(
 		});
 	} catch (e) {
 		if (!(e instanceof StoreLostError)) throw e;
-		if (isOlder(store.foundAt, RETRY_AFTER, now)) return findAgain();
+		if (isOlder(store.foundAt, RETRY_AFTER, now)) return await findAgain();
 		// The store was just found, so it is the department that does not answer. Finding the store
 		// again and again would spend the day's browser time.
 		await saveDepartment(db, e.path, null, now);
 		tried++;
+	} finally {
+		// Also when the reading stopped, as what was read until then is saved.
+		await forgetOtherStore(db, store.id);
 	}
-	await forgetOtherStore(db, store.id);
 	return { read, tried };
 }
 

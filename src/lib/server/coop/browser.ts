@@ -240,6 +240,9 @@ export function shopInBrowser(binding: BrowserRun): CoopShop {
 					);
 					for (let path = waiting.shift(); path; path = waiting.shift()) {
 						await onread(path, await readDepartment(page, path, store.id));
+						// A browser that is gone says nothing about the departments left, which the next step
+						// reads in another. The one it went at counts as tried, as it may be what closed it.
+						if (page.isClosed() || !page.browser().connected) waiting.length = 0;
 					}
 				};
 				// When one tab fails the other stops too, and both are done before the browser is let go:

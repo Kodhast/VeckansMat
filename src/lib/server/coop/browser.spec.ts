@@ -7,6 +7,7 @@ import { CoopError, StoreLostError } from './pages';
 const { puppeteer, browser, context } = vi.hoisted(() => {
 	const context = { newPage: vi.fn(), close: vi.fn(async () => {}) };
 	const browser = {
+		connected: true,
 		targets: vi.fn((): { type: () => string; url: () => string }[] => []),
 		createBrowserContext: vi.fn(async () => context),
 		disconnect: vi.fn(async () => {}),
@@ -29,6 +30,8 @@ function tab(shown: string, ms: number) {
 		evaluateOnNewDocument: async () => {},
 		setRequestInterception: async () => {},
 		on: () => {},
+		isClosed,
+		browser: () => browser,
 		setCookie: async () => {},
 		goto: async () => {
 			await new Promise((done) => setTimeout(done, ms));
@@ -46,6 +49,7 @@ function tab(shown: string, ms: number) {
 
 beforeEach(() => {
 	vi.clearAllMocks();
+	browser.connected = true;
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 	vi.spyOn(console, 'warn').mockImplementation(() => {});
 	vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -66,6 +70,17 @@ it('says nothing about the departments left when the store is lost in one tab', 
 	// The store is looked for next, in the same browser.
 	expect(browser.disconnect).toHaveBeenCalledOnce();
 	expect(browser.close).not.toHaveBeenCalled();
+});
+
+it('says nothing about the departments left when the browser is gone', async () => {
+	const onread = vi.fn(async () => {
+		browser.connected = false;
+	});
+	await read(onread);
+	// At most the one each tab was at.
+	expect(onread.mock.calls.length).toBeLessThanOrEqual(2);
+	expect(onread).not.toHaveBeenCalledWith(PATHS[2], null);
+	expect(onread).not.toHaveBeenCalledWith(PATHS[3], null);
 });
 
 it('goes on in the browser of the step before, and leaves it open', async () => {

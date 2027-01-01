@@ -130,11 +130,17 @@ export class ShoppingList {
 		return this.#failures === before;
 	}
 
-	/** Has Claude make the list, which takes a while, so no change waits for it. */
+	/**
+	 * Has Claude make the list, which takes a while, so no change waits for it. It waits for those
+	 * made before it, as an item not yet saved as ticked off would be taken for one still to buy,
+	 * and is not made when one of them could not be saved.
+	 */
 	async make() {
+		const { weekStart } = this.data();
 		// What failed before is tried again, or shows as it is once the page loads.
 		this.#answers.failed = false;
-		const result = await postAction('make', { weekStart: this.data().weekStart }, HANDLA);
+		if (!(await this.settled())) return null;
+		const result = await postAction('make', { weekStart }, HANDLA);
 		if (!result || result.type === 'error') this.#answers.failed = true;
 		return result;
 	}

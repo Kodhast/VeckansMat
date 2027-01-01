@@ -376,3 +376,48 @@ test('a product that could not be saved goes back to what it was', async ({ page
 	await expect(page.getByRole('alert')).toContainText('Det gick inte att spara');
 	await expect(page.getByRole('button', { name: 'Byt vara: Bröd' })).toContainText('Formfranska');
 });
+
+test('of two quick choices the last one counts', async ({ page }) => {
+	await open(page, `/handla/coop?vecka=${WEEK}`);
+	const row = page.getByRole('button', { name: 'Byt vara: Bröd' });
+	const choose = async (name: RegExp) => {
+		await row.click();
+		await sheet(page).getByRole('radio', { name }).check();
+		await sheet(page).getByRole('button', { name: 'Välj' }).click();
+		await expect(sheet(page)).toBeHidden();
+	};
+	// The first is slow, and would be saved over the second if they were sent at the same time.
+	let count = 0;
+	await page.route('**/handla/coop?/pick', async (route) => {
+		if (++count === 1) await new Promise((done) => setTimeout(done, 1500));
+		await route.continue();
+	});
+	await choose(/Rågbröd/);
+	await choose(/Ingen vara/);
+	await saved(page);
+	expect(count).toBe(2);
+	await open(page, `/handla/coop?vecka=${WEEK}`);
+	await expect(row).toContainText('Skickas utan nummer och pris');
+
+	// One that fails goes back to the one saved before it, not to what the page was loaded with.
+	await choose(/Rågbröd/);
+	await saved(page);
+	await page.route('**/handla/coop?/pick', (route) => route.abort());
+	await choose(/Ingen vara/);
+	await expect(page.getByRole('alert')).toContainText('Det gick inte att spara');
+	await expect(row).toContainText('Rågbröd');
+
+	// One that fails does not take away a later one that was saved.
+	await page.unrouteAll();
+	count = 0;
+	await page.route('**/handla/coop?/pick', async (route) => {
+		if (++count > 1) return route.continue();
+		await new Promise((done) => setTimeout(done, 1500));
+		await route.abort();
+	});
+	await choose(/Ingen vara/);
+	await choose(/Formfranska/);
+	await saved(page);
+	await expect(row).toContainText('Formfranska');
+	await expect(page.getByRole('alert')).toHaveCount(0);
+});
